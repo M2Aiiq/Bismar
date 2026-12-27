@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useClashRoom } from "../../hooks/use-clash-room";
 import { useClashVoice } from "../../hooks/use-clash-voice";
 import { motion, AnimatePresence } from "framer-motion";
+import { STATS_STORAGE_KEYS, writePlayerSession } from "../../lib/player-session";
 import type { ActionCard, OrganCard, ClashPlayer } from "../../types/organClash";
 
 import {
@@ -16,7 +18,6 @@ import {
   playWinSound,
   playCardSelectSound,
   playCardSwooshSound,
-  playTickSound,
   playErrorSound,
   playJoinSound,
 } from "../../lib/clash-sound";
@@ -49,9 +50,11 @@ function MiniOrganBadge({
       className={`rounded-lg flex items-center justify-center border transition relative overflow-hidden p-0.5 ${className} ${hpColors} ${animClass}`}
       title={`${organ.name}: ${organ.hp} HP`}
     >
-      <img
+      <Image
         src={imgPath}
         alt={organ.name}
+        width={64}
+        height={64}
         className="w-full h-full object-contain"
       />
 
@@ -118,8 +121,10 @@ function OpponentsRadar({ opponents, currentTurnPlayerId, gameStatus, activeAnim
                 {opp.isMuted !== undefined && (
                   <span className="flex items-center" title={opp.isMuted ? "صامت" : "يتحدث"}>
                     {opp.isMuted ? (
-                      <img
+                      <Image
                         src="/mute.png"
+                        width={16}
+                        height={16}
                         className="w-3.5 h-3.5 md:w-4.5 md:h-4.5 object-contain"
                         style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                         alt="Muted"
@@ -164,8 +169,10 @@ function OpponentsRadar({ opponents, currentTurnPlayerId, gameStatus, activeAnim
                   {opp.isMuted !== undefined && (
                     <span className="flex items-center">
                       {opp.isMuted ? (
-                        <img
+                        <Image
                           src="/mute.png"
+                          width={16}
+                          height={16}
                           className="w-3 h-3 md:w-4 md:h-4 object-contain"
                           style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                           alt="Muted"
@@ -210,8 +217,10 @@ function OpponentsRadar({ opponents, currentTurnPlayerId, gameStatus, activeAnim
                   {opp.isMuted !== undefined && (
                     <span className="flex items-center">
                       {opp.isMuted ? (
-                        <img
+                        <Image
                           src="/mute.png"
+                          width={16}
+                          height={16}
                           className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 object-contain"
                           style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                           alt="Muted"
@@ -256,8 +265,10 @@ function OpponentsRadar({ opponents, currentTurnPlayerId, gameStatus, activeAnim
                 {opp.isMuted !== undefined && (
                   <span className="flex items-center">
                     {opp.isMuted ? (
-                      <img
+                      <Image
                         src="/mute.png"
+                        width={16}
+                        height={16}
                         className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 object-contain"
                         style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                         alt="Muted"
@@ -330,7 +341,6 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
     voiceActive,
     isMuted,
     isDeafened,
-    error: voiceError,
     initVoice,
     toggleMute,
     toggleDeafen,
@@ -341,7 +351,6 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
   const [targetSelectorOpen, setTargetSelectorOpen] = useState(false);
   const [timeLeft, setTimeLeft] = useState(5);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [hoveredCardIndex, setHoveredCardIndex] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [localTimer, setLocalTimer] = useState(30);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -480,8 +489,8 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
 
     // بصمة فريدة للعبة المنتهية لمنع التكرار
     const fingerprint = `clash-${roomId}-${room.winnerId}`;
-    const STATS_KEY = "clash-game-stats";
-    const PROCESSED_GAMES_KEY = "clash-game-processed-games";
+    const STATS_KEY = STATS_STORAGE_KEYS.clash.stats;
+    const PROCESSED_GAMES_KEY = STATS_STORAGE_KEYS.clash.processed;
 
     const rawProcessed = localStorage.getItem(PROCESSED_GAMES_KEY);
     let processed: string[] = [];
@@ -518,12 +527,6 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
     localStorage.setItem(PROCESSED_GAMES_KEY, JSON.stringify(processed));
   }, [room, roomId, playerId]);
 
-  useEffect(() => {
-    if (settingsOpen && room?.settings?.turnTimerSeconds) {
-      setLocalTimer(room.settings.turnTimerSeconds);
-    }
-  }, [settingsOpen, room?.settings?.turnTimerSeconds]);
-
   const me = room?.players?.[playerId];
   const isHost = me?.isHost || false;
   const isMyTurn = room?.currentTurnPlayerId === playerId;
@@ -548,6 +551,7 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
     if (room?.status !== "playing" || !room.turnEndsAt) return;
 
     if (room.isPaused) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- مزامنة عدّاد الوقت المرئي مع الساعة المخزَّنة في الغرفة
       setLocalTimeRemaining(room.pausedTimeRemaining ?? totalDuration);
       return;
     }
@@ -603,6 +607,7 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
   // 3. معالجة مؤقت الحركة المعلقة والمقاطعة
   useEffect(() => {
     if (!room?.pendingAction) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- إغلاق نافذة اختيار الهدف عند انتهاء نافذة المقاطعة
       setTargetSelectorOpen(false);
       return;
     }
@@ -614,14 +619,14 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
       if (remaining <= 0) {
         clearInterval(interval);
         // تنفيذ الحركة إذا انتهى الوقت وكنا المضيف أو صاحب الدور
-        if (room.currentTurnPlayerId === playerId || room.players?.[playerId]?.isHost) {
+        if (room.currentTurnPlayerId === playerId || isHost) {
           void commitPendingAction();
         }
       }
     }, 250);
 
     return () => clearInterval(interval);
-  }, [room?.pendingAction, room?.currentTurnPlayerId, playerId, commitPendingAction]);
+  }, [room?.pendingAction, room?.currentTurnPlayerId, playerId, isHost, commitPendingAction]);
 
   if (error) {
     return (
@@ -687,20 +692,18 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
                   return;
                 }
                 try {
-                  // حفظ الجلسة محلياً ليتطابق مع Codenames/Blitz
-                  localStorage.setItem(
-                    "iraqi-codenames-session",
-                    JSON.stringify({ playerId, playerName: name })
-                  );
+                  // حفظ جلسة اللعبة محلياً (مفتاح خاص بصراع الأعضاء)
+                  writePlayerSession("clash", { playerId, playerName: name });
                   await joinClashRoom(name);
                   setNameError(null);
                   window.location.reload();
-                } catch (err: any) {
-                  if (err.message === "ROOM_FULL" || err.message?.includes("ROOM_FULL")) {
+                } catch (err) {
+                  const message = err instanceof Error ? err.message : "";
+                  if (message === "ROOM_FULL" || message.includes("ROOM_FULL")) {
                     alert("تنبيه: هذه الغرفة ممتلئة ولا يمكنك الانضمام إليها!");
                     router.replace("/");
                   } else {
-                    setNameError(err instanceof Error ? err.message : "حدث خطأ غير معروف");
+                    setNameError(message || "حدث خطأ غير معروف");
                   }
                 }
               }}
@@ -804,7 +807,10 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
         </span>
 
         <button
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => {
+            setLocalTimer(room?.settings?.turnTimerSeconds || 30);
+            setSettingsOpen(true);
+          }}
           className="absolute right-2 p-1.5 rounded-lg border border-slate-850 bg-slate-900/60 text-slate-400 hover:text-white hover:border-slate-700 hover:bg-slate-900 transition-all cursor-pointer"
           title="الإعدادات"
         >
@@ -955,8 +961,10 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
                           {roomPlayer.isMuted !== undefined && (
                             <span className="mr-1.5 flex items-center">
                               {roomPlayer.isMuted ? (
-                                <img
+                                <Image
                                   src="/mute.png"
+                                  width={16}
+                                  height={16}
                                   className="w-3 h-3 object-contain"
                                   style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                                   alt="Muted"
@@ -998,8 +1006,10 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
                             {roomPlayer.isMuted !== undefined && (
                               <span className="mr-1.5 flex items-center">
                                 {roomPlayer.isMuted ? (
-                                  <img
+                                  <Image
                                     src="/mute.png"
+                                    width={16}
+                                    height={16}
                                     className="w-3 h-3 object-contain"
                                     style={{ filter: "invert(40%) sepia(70%) saturate(3000%) hue-rotate(330deg) brightness(95%) contrast(100%)" }}
                                     alt="Muted"
@@ -1117,9 +1127,11 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
 
                   {/* Organ Image Display */}
                   <div className="flex-1 flex items-center justify-center my-0.5 select-none w-full h-full min-h-0">
-                    <img
+                    <Image
                       src={o.isDead ? `/${o.id}_died.png` : `/${o.id}.png`}
                       alt={o.name}
+                      width={96}
+                      height={96}
                       className="clash-organ-img w-10 h-10 sm:w-14 sm:h-14 md:w-16 md:h-16 lg:w-20 lg:h-20 xl:w-24 xl:h-24 object-contain max-h-full"
                     />
                   </div>
@@ -1212,8 +1224,10 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
                 >
                   {!voiceActive || isMuted ? (
                     /* Mic Off Icon */
-                    <img
+                    <Image
                       src="/mute.png"
+                      width={16}
+                      height={16}
                       className="w-3.5 h-3.5 object-contain"
                       style={
                         !voiceActive
@@ -1482,9 +1496,11 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
                                   >
                                     <span className="text-xs font-bold text-slate-200">{o.name}</span>
                                     
-                                    <img
+                                    <Image
                                       src={o.isDead ? `/${o.id}_died.png` : `/${o.id}.png`}
                                       alt={o.name}
+                                      width={64}
+                                      height={64}
                                       className="w-8 h-8 object-contain my-1 select-none"
                                     />
 
@@ -1552,9 +1568,11 @@ export function ClashBoardScreen({ roomId }: ClashBoardScreenProps) {
 
                             <span className="text-xs font-bold text-slate-200">{o.name}</span>
                             
-                            <img
+                            <Image
                               src={o.isDead ? `/${o.id}_died.png` : `/${o.id}.png`}
                               alt={o.name}
+                              width={64}
+                              height={64}
                               className="w-8 h-8 object-contain my-1 select-none"
                             />
 

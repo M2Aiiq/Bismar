@@ -13,7 +13,8 @@ export function isGlobalMuted() {
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined" || isMutedGlobal) return null;
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+  const legacyWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+  const AudioContextClass = window.AudioContext || legacyWindow.webkitAudioContext;
   if (!AudioContextClass) return null;
   return new AudioContextClass();
 }

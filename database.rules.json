@@ -31,6 +31,9 @@
           },
           "difficulty": {
             ".validate": "newData.isString() && (newData.val() === 'Normal' || newData.val() === 'Medium' || newData.val() === 'Hard')"
+          },
+          "$other": {
+            ".validate": false
           }
         },
         "currentTurn": {
@@ -43,13 +46,13 @@
           ".validate": "!newData.exists() || newData.isBoolean()"
         },
         "pausedRemainingMs": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.val() === null"
+          ".validate": "!newData.exists() || newData.isNumber()"
         },
         "pendingRevealCardId": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.val() === null"
+          ".validate": "!newData.exists() || newData.isNumber()"
         },
         "pendingRevealAt": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.val() === null"
+          ".validate": "!newData.exists() || newData.isNumber()"
         },
         "presence": {
           "$playerId": {
@@ -58,7 +61,7 @@
         },
         "operativeSelections": {
           "$playerId": {
-            ".validate": "!newData.exists() || newData.isNumber() || newData.val() === null"
+            ".validate": "!newData.exists() || newData.isNumber()"
           }
         },
         "turnEndsAt": {
@@ -72,33 +75,531 @@
         "winner": {
           ".validate": "!newData.exists() || newData.val() === 'Red' || newData.val() === 'Blue' || newData.val() === 'Green' || newData.val() === 'Gold'"
         },
+        "recentWords": {
+          "$wordIndex": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+          }
+        },
         "players": {
           "$playerIndex": {
-            ".validate": "!newData.exists() || (newData.hasChildren(['id', 'name', 'team', 'role', 'isHost']) && newData.child('id').isString() && newData.child('id').val().length > 0 && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && (newData.child('team').val() === 'Red' || newData.child('team').val() === 'Blue' || newData.child('team').val() === 'Green' || newData.child('team').val() === 'Gold' || newData.child('team').val() === 'Unassigned') && (newData.child('role').val() === 'Spymaster' || newData.child('role').val() === 'Operative') && newData.child('isHost').isBoolean())"
+            ".validate": "!newData.exists() || (newData.hasChildren(['id', 'name', 'team', 'role', 'isHost']) && newData.child('id').isString() && newData.child('id').val().length > 0 && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && (newData.child('team').val() === 'Red' || newData.child('team').val() === 'Blue' || newData.child('team').val() === 'Green' || newData.child('team').val() === 'Gold' || newData.child('team').val() === 'Unassigned') && (newData.child('role').val() === 'Spymaster' || newData.child('role').val() === 'Operative') && newData.child('isHost').isBoolean())",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+            },
+            "team": {
+              ".validate": "newData.val() === 'Red' || newData.val() === 'Blue' || newData.val() === 'Green' || newData.val() === 'Gold' || newData.val() === 'Unassigned'"
+            },
+            "role": {
+              ".validate": "newData.val() === 'Spymaster' || newData.val() === 'Operative'"
+            },
+            "isHost": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "board": {
           "$cardIndex": {
-            ".validate": "!newData.exists() || (newData.hasChildren(['id', 'text', 'type', 'isRevealed']) && newData.child('id').exists() && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 20 && (newData.child('type').val() === 'Red' || newData.child('type').val() === 'Blue' || newData.child('type').val() === 'Green' || newData.child('type').val() === 'Gold' || newData.child('type').val() === 'Neutral' || newData.child('type').val() === 'Control') && newData.child('isRevealed').isBoolean())"
+            ".validate": "!newData.exists() || (newData.hasChildren(['id', 'text', 'type', 'isRevealed']) && newData.child('id').exists() && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 20 && (newData.child('type').val() === 'Red' || newData.child('type').val() === 'Blue' || newData.child('type').val() === 'Green' || newData.child('type').val() === 'Gold' || newData.child('type').val() === 'Neutral' || newData.child('type').val() === 'Control') && newData.child('isRevealed').isBoolean())",
+            "id": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+            },
+            "type": {
+              ".validate": "newData.val() === 'Red' || newData.val() === 'Blue' || newData.val() === 'Green' || newData.val() === 'Gold' || newData.val() === 'Neutral' || newData.val() === 'Control'"
+            },
+            "isRevealed": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "clues": {
           "$clueIndex": {
-            ".validate": "!newData.exists() || (newData.hasChildren(['team', 'text', 'count', 'createdAt']) && (newData.child('team').val() === 'Red' || newData.child('team').val() === 'Blue' || newData.child('team').val() === 'Green' || newData.child('team').val() === 'Gold') && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 24 && newData.child('count').isNumber() && newData.child('count').val() >= 1 && newData.child('count').val() <= 9 && newData.child('createdAt').isNumber())"
+            ".validate": "!newData.exists() || (newData.hasChildren(['team', 'text', 'count', 'createdAt']) && (newData.child('team').val() === 'Red' || newData.child('team').val() === 'Blue' || newData.child('team').val() === 'Green' || newData.child('team').val() === 'Gold') && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 24 && newData.child('count').isNumber() && newData.child('count').val() >= 1 && newData.child('count').val() <= 9 && newData.child('createdAt').isNumber())",
+            "team": {
+              ".validate": "newData.val() === 'Red' || newData.val() === 'Blue' || newData.val() === 'Green' || newData.val() === 'Gold'"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+            },
+            "count": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
     "blitzRooms": {
       "$roomId": {
         ".read": "$roomId.matches(/^[0-9]{5}$/)",
-        ".write": "$roomId.matches(/^[0-9]{5}$/)"
+        ".write": "$roomId.matches(/^[0-9]{5}$/)",
+        "roomId": {
+          ".validate": "newData.isString() && newData.val() === $roomId"
+        },
+        "status": {
+          ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'ended'"
+        },
+        "currentCategory": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+        },
+        "timer": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 600"
+        },
+        "scores": {
+          ".validate": "newData.hasChildren(['red', 'blue', 'green'])",
+          "red": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "blue": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "green": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "grid": {
+          "$cardIndex": {
+            ".validate": "newData.hasChildren(['id', 'word', 'isCorrect']) && newData.child('id').isNumber() && newData.child('word').isString() && newData.child('word').val().length >= 1 && newData.child('word').val().length <= 40 && newData.child('isCorrect').isBoolean()",
+            "id": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60"
+            },
+            "word": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "isCorrect": {
+              ".validate": "newData.isBoolean()"
+            },
+            "clickedBy": {
+              ".validate": "newData.val() === 'red' || newData.val() === 'blue' || newData.val() === 'green'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "settings": {
+          ".validate": "newData.hasChildren(['roundTimerSeconds', 'scoreLimit', 'teamCount'])",
+          "roundTimerSeconds": {
+            ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 600"
+          },
+          "scoreLimit": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100"
+          },
+          "teamCount": {
+            ".validate": "newData.val() === 2 || newData.val() === 3"
+          },
+          "categoryPools": {
+            "$poolIndex": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            }
+          },
+          "difficultyLines": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"
+          },
+          "extraChallenges": {
+            ".validate": "newData.isBoolean()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          "$playerId": {
+            ".validate": "newData.hasChildren(['id', 'name', 'team', 'isHost']) && newData.child('id').isString() && newData.child('id').val() === $playerId && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && (newData.child('team').val() === 'red' || newData.child('team').val() === 'blue' || newData.child('team').val() === 'green' || newData.child('team').val() === 'unassigned') && newData.child('isHost').isBoolean()",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $playerId"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+            },
+            "team": {
+              ".validate": "newData.val() === 'red' || newData.val() === 'blue' || newData.val() === 'green' || newData.val() === 'unassigned'"
+            },
+            "isHost": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          "$playerId": {
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "winner": {
+          ".validate": "newData.val() === 'red' || newData.val() === 'blue' || newData.val() === 'green'"
+        },
+        "isPaused": {
+          ".validate": "newData.isBoolean()"
+        },
+        "lastWrongClick": {
+          ".validate": "newData.hasChildren(['cardId', 'team', 'timestamp'])",
+          "cardId": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60"
+          },
+          "team": {
+            ".validate": "newData.val() === 'red' || newData.val() === 'blue' || newData.val() === 'green'"
+          },
+          "timestamp": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "bgTheme": {
+          ".validate": "newData.val() === 'default' || newData.val() === 'red' || newData.val() === 'blue' || newData.val() === 'green'"
+        },
+        "usedCategories": {
+          "$categoryIndex": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "clashRooms": {
       "$roomId": {
         ".read": "$roomId.matches(/^[0-9]{5}$/)",
-        ".write": "$roomId.matches(/^[0-9]{5}$/)"
+        ".write": "$roomId.matches(/^[0-9]{5}$/)",
+        "roomId": {
+          ".validate": "newData.isString() && newData.val() === $roomId"
+        },
+        "status": {
+          ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'ended'"
+        },
+        "winnerId": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "currentTurnPlayerId": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "turnPhase": {
+          ".validate": "newData.val() === 'draw' || newData.val() === 'play' || newData.val() === 'pass'"
+        },
+        "turnEndsAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "skipNextTurn": {
+          ".validate": "newData.isBoolean()"
+        },
+        "skipAllOthers": {
+          ".validate": "newData.isBoolean()"
+        },
+        "hasReplacedCardThisTurn": {
+          ".validate": "newData.isBoolean()"
+        },
+        "isPaused": {
+          ".validate": "newData.isBoolean()"
+        },
+        "pausedTimeRemaining": {
+          ".validate": "newData.isNumber()"
+        },
+        "settings": {
+          ".validate": "newData.hasChildren(['maxPlayers', 'initialHandSize', 'turnTimerSeconds', 'organsCount'])",
+          "maxPlayers": {
+            ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 8"
+          },
+          "initialHandSize": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10"
+          },
+          "turnTimerSeconds": {
+            ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 300"
+          },
+          "organsCount": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 7"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "pendingAction": {
+          ".validate": "newData.hasChildren(['playerId', 'card', 'expiresAt'])",
+          "playerId": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "targetPlayerId": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "targetOrganId": {
+            ".validate": "newData.val() === 'any' || newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "card": {
+            ".validate": "newData.child('type').val() === 'attack' && (newData.hasChildren(['id', 'name', 'type', 'subType', 'description']) && newData.child('id').isString() && newData.child('id').val().length <= 48 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('description').isString() && newData.child('description').val().length <= 200 && (newData.child('type').val() === 'attack' || newData.child('type').val() === 'cure' || newData.child('type').val() === 'instant' || newData.child('type').val() === 'tactical' || newData.child('type').val() === 'immunity' || newData.child('type').val() === 'useless') && newData.child('subType').isString() && newData.child('subType').val().length <= 32)",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "type": {
+              ".validate": "newData.val() === 'attack' || newData.val() === 'cure' || newData.val() === 'instant' || newData.val() === 'tactical' || newData.val() === 'immunity' || newData.val() === 'useless'"
+            },
+            "subType": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "description": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "targetOrganId": {
+              ".validate": "newData.val() === 'any' || newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+            },
+            "damage": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "cureAmount": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          "$playerId": {
+            ".validate": "newData.child('id').isString() && newData.child('id').val() === $playerId && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('isHost').isBoolean() && newData.child('isZombie').isBoolean()",
+            "id": {
+              ".validate": "newData.isString() && newData.val() === $playerId"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+            },
+            "isHost": {
+              ".validate": "newData.isBoolean()"
+            },
+            "isZombie": {
+              ".validate": "newData.isBoolean()"
+            },
+            "isMuted": {
+              ".validate": "newData.isBoolean()"
+            },
+            "hasOrganicDiet": {
+              ".validate": "newData.isBoolean()"
+            },
+            "organicDietTurnsLeft": {
+              ".validate": "newData.isNumber()"
+            },
+            "organs": {
+              "$organIndex": {
+                ".validate": "newData.hasChildren(['id', 'name', 'hp', 'isDead']) && (newData.child('id').val() === 'heart' || newData.child('id').val() === 'mind' || newData.child('id').val() === 'liver' || newData.child('id').val() === 'lung' || newData.child('id').val() === 'stomach' || newData.child('id').val() === 'kidney' || newData.child('id').val() === 'intestines') && newData.child('name').isString() && newData.child('name').val().length <= 24 && newData.child('hp').isNumber() && newData.child('hp').val() >= 0 && newData.child('hp').val() <= 2 && newData.child('isDead').isBoolean()",
+                "id": {
+                  ".validate": "newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+                },
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+                },
+                "hp": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+                },
+                "isDead": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "hasVaccine": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "vaccineTurnsLeft": {
+                  ".validate": "newData.isNumber()"
+                },
+                "hasOrganicDiet": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "afflictions": {
+                  "$afflictionIndex": {
+                    ".validate": "newData.isString() && newData.val().length <= 32"
+                  }
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "hand": {
+              "$cardIndex": {
+                ".validate": "newData.hasChildren(['id', 'name', 'type', 'subType', 'description']) && newData.child('id').isString() && newData.child('id').val().length <= 48 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('description').isString() && newData.child('description').val().length <= 200 && (newData.child('type').val() === 'attack' || newData.child('type').val() === 'cure' || newData.child('type').val() === 'instant' || newData.child('type').val() === 'tactical' || newData.child('type').val() === 'immunity' || newData.child('type').val() === 'useless') && newData.child('subType').isString() && newData.child('subType').val().length <= 32",
+                "id": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+                },
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+                },
+                "type": {
+                  ".validate": "newData.val() === 'attack' || newData.val() === 'cure' || newData.val() === 'instant' || newData.val() === 'tactical' || newData.val() === 'immunity' || newData.val() === 'useless'"
+                },
+                "subType": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+                },
+                "description": {
+                  ".validate": "newData.isString() && newData.val().length <= 200"
+                },
+                "targetOrganId": {
+                  ".validate": "newData.val() === 'any' || newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+                },
+                "damage": {
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+                },
+                "cureAmount": {
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          "$playerId": {
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "drawPile": {
+          "$cardIndex": {
+            ".validate": "newData.hasChildren(['id', 'name', 'type', 'subType', 'description']) && newData.child('id').isString() && newData.child('id').val().length <= 48 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('description').isString() && newData.child('description').val().length <= 200 && (newData.child('type').val() === 'attack' || newData.child('type').val() === 'cure' || newData.child('type').val() === 'instant' || newData.child('type').val() === 'tactical' || newData.child('type').val() === 'immunity' || newData.child('type').val() === 'useless') && newData.child('subType').isString() && newData.child('subType').val().length <= 32",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "type": {
+              ".validate": "newData.val() === 'attack' || newData.val() === 'cure' || newData.val() === 'instant' || newData.val() === 'tactical' || newData.val() === 'immunity' || newData.val() === 'useless'"
+            },
+            "subType": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "description": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "targetOrganId": {
+              ".validate": "newData.val() === 'any' || newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+            },
+            "damage": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "cureAmount": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "discardPile": {
+          "$cardIndex": {
+            ".validate": "newData.hasChildren(['id', 'name', 'type', 'subType', 'description']) && newData.child('id').isString() && newData.child('id').val().length <= 48 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('description').isString() && newData.child('description').val().length <= 200 && (newData.child('type').val() === 'attack' || newData.child('type').val() === 'cure' || newData.child('type').val() === 'instant' || newData.child('type').val() === 'tactical' || newData.child('type').val() === 'immunity' || newData.child('type').val() === 'useless') && newData.child('subType').isString() && newData.child('subType').val().length <= 32",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "type": {
+              ".validate": "newData.val() === 'attack' || newData.val() === 'cure' || newData.val() === 'instant' || newData.val() === 'tactical' || newData.val() === 'immunity' || newData.val() === 'useless'"
+            },
+            "subType": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "description": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "targetOrganId": {
+              ".validate": "newData.val() === 'any' || newData.val() === 'heart' || newData.val() === 'mind' || newData.val() === 'liver' || newData.val() === 'lung' || newData.val() === 'stomach' || newData.val() === 'kidney' || newData.val() === 'intestines'"
+            },
+            "damage": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "cureAmount": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "logs": {
+          "$logIndex": {
+            ".validate": "newData.hasChildren(['id', 'text', 'type']) && newData.child('id').isString() && newData.child('id').val().length <= 48 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && (newData.child('type').val() === 'system' || newData.child('type').val() === 'attack' || newData.child('type').val() === 'counter' || newData.child('type').val() === 'cure' || newData.child('type').val() === 'immunity' || newData.child('type').val() === 'tactical' || newData.child('type').val() === 'death' || newData.child('type').val() === 'swap' || newData.child('type').val() === 'draw')",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 48"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+            },
+            "type": {
+              ".validate": "newData.val() === 'system' || newData.val() === 'attack' || newData.val() === 'counter' || newData.val() === 'cure' || newData.val() === 'immunity' || newData.val() === 'tactical' || newData.val() === 'death' || newData.val() === 'swap' || newData.val() === 'draw'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "voiceSignals": {
+          "$signal": {
+            "offer": {
+              ".validate": "$signal.matches(/^[0-9A-Za-z_-]+_to_[0-9A-Za-z_-]+$/) && newData.hasChildren(['sdp', 'type'])"
+            },
+            "answer": {
+              ".validate": "$signal.matches(/^[0-9A-Za-z_-]+_to_[0-9A-Za-z_-]+$/) && newData.hasChildren(['sdp', 'type'])"
+            },
+            "callerCandidates": {
+              ".validate": "$signal.matches(/^[0-9A-Za-z_-]+_to_[0-9A-Za-z_-]+$/)",
+              "$entry": {
+                "$field": {
+                  ".validate": "newData.isString() || newData.isNumber() || newData.isBoolean()"
+                }
+              }
+            },
+            "receiverCandidates": {
+              ".validate": "$signal.matches(/^[0-9A-Za-z_-]+_to_[0-9A-Za-z_-]+$/)",
+              "$entry": {
+                "$field": {
+                  ".validate": "newData.isString() || newData.isNumber() || newData.isBoolean()"
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

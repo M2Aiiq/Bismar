@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getDatabase, ref, set } from "firebase/database";
+import { ref, set } from "firebase/database";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGameRoom } from "../../context/game-room-context";
-import { getRealtimeDatabase } from "../../lib/firebase";
+import { requireRealtimeDatabase } from "../../lib/firebase";
 import { createRoomId, shuffleList } from "../../lib/game";
 import { IRAQI_WORDS_BY_CATEGORY } from "../../lib/words";
 import { getBlitzCategoriesByPool } from "../../lib/blitz-categories";
@@ -16,14 +16,12 @@ export function CreateBlitzRoomButton() {
   const searchParams = useSearchParams();
   const { playerId, playerName, firebaseReady, isBusy } = useGameRoom();
   const [creating, setCreating] = useState(false);
-  const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [isRulesOpen, setIsRulesOpen] = useState(() => searchParams.get("rules") === "blitz");
   const [copied, setCopied] = useState(false);
   const [rulesTab, setRulesTab] = useState<"rules" | "gameplay">("rules");
 
   useEffect(() => {
-    const rulesParam = searchParams.get("rules");
-    if (rulesParam === "blitz") {
-      setIsRulesOpen(true);
+    if (searchParams.get("rules") === "blitz") {
       router.replace(window.location.pathname);
     }
   }, [searchParams, router]);
@@ -43,7 +41,7 @@ export function CreateBlitzRoomButton() {
 
     setCreating(true);
     try {
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomId = createRoomId();
 
       // الإعدادات الافتراضية عند الإنشاء الفوري

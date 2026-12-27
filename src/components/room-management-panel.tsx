@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 
 import { useGameRoom } from "../context/game-room-context";
 import { WORD_CATEGORY_LABELS } from "../lib/words";
@@ -63,15 +64,28 @@ export function RoomManagementPanel({ mode = "lobby", onClose }: RoomManagementP
     window.setTimeout(() => setCopiedValue((current) => (current === type ? null : current)), 2000);
   }
 
-  if (!room || !player) {
-    return null;
-  }
+  const syncedSettingsRef = useRef<string>("");
+  const playerName = player?.name;
 
   useEffect(() => {
-    setNameDraft(player.name);
-  }, [player.name]);
+    if (playerName === undefined) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- مزامنة حقل الاسم مع الاسم المحفوظ في الغرفة
+    setNameDraft(playerName);
+  }, [playerName]);
 
   useEffect(() => {
+    if (!room) {
+      return;
+    }
+
+    const settingsKey = JSON.stringify(room.settings);
+    if (syncedSettingsRef.current === settingsKey) {
+      return;
+    }
+    syncedSettingsRef.current = settingsKey;
+
     setDraftSettings({
       teamCount: room.settings.teamCount,
       wordCategory: room.settings.wordCategory,
@@ -80,17 +94,13 @@ export function RoomManagementPanel({ mode = "lobby", onClose }: RoomManagementP
       extraRows: room.settings.extraRows ?? 0,
       difficulty: room.settings.difficulty ?? "Normal",
     });
-  }, [
-    room.settings.lossCardCount,
-    room.settings.roundTimerSeconds,
-    room.settings.teamCount,
-    room.settings.wordCategory,
-    room.settings.extraRows,
-    room.settings.difficulty,
-  ]);
+  }, [room]);
+
+  if (!room || !player) {
+    return null;
+  }
 
   const activeTeams = getActiveTeams(room.settings.teamCount);
-  const canStartGame = player.isHost && !isBusy;
   const roundTimerValue = draftSettings?.roundTimerSeconds ?? String(room.settings.roundTimerSeconds);
   const isModal = mode === "modal";
   const isLobbyModal = isModal && room.gameState === "Lobby";
@@ -391,7 +401,7 @@ export function RoomManagementPanel({ mode = "lobby", onClose }: RoomManagementP
                     disabled={isBusy}
                     className="flex items-center justify-center gap-1.5 rounded-2xl bg-[#2563EB] px-3 py-2 text-xs font-black text-[#F8FAFC] whitespace-nowrap transition hover:bg-[#1D4ED8] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#2563EB]/40"
                   >
-                    <img src="/shuffle.png" alt="" className="h-4.5 w-4.5 object-contain" />
+                    <Image src="/shuffle.png" alt="" width={20} height={20} className="h-4.5 w-4.5 object-contain" />
                     خلط الكلمات
                   </button>
                   <button
@@ -403,7 +413,7 @@ export function RoomManagementPanel({ mode = "lobby", onClose }: RoomManagementP
                     disabled={isBusy}
                     className="flex items-center justify-center gap-1.5 rounded-2xl bg-[#2563EB] px-3 py-2 text-xs font-black text-[#F8FAFC] whitespace-nowrap transition hover:bg-[#1D4ED8] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#2563EB]/40"
                   >
-                    <img src="/refresh.png" alt="" className="h-4.5 w-4.5 object-contain" />
+                    <Image src="/refresh.png" alt="" width={20} height={20} className="h-4.5 w-4.5 object-contain" />
                     خلط الأفرقة
                   </button>
                 </div>

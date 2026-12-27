@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getDatabase, ref, set } from "firebase/database";
+import { ref, set } from "firebase/database";
 import { motion, AnimatePresence } from "framer-motion";
 import { useGameRoom } from "../../context/game-room-context";
-import { getRealtimeDatabase } from "../../lib/firebase";
+import { requireRealtimeDatabase } from "../../lib/firebase";
 import { createRoomId } from "../../lib/game";
 import type { ClashRoomState } from "../../types/organClash";
 
@@ -14,7 +14,7 @@ export function CreateClashRoomButton() {
   const searchParams = useSearchParams();
   const { playerId, playerName, firebaseReady, isBusy } = useGameRoom();
   const [isOpen, setIsOpen] = useState(false);
-  const [isRulesOpen, setIsRulesOpen] = useState(false);
+  const [isRulesOpen, setIsRulesOpen] = useState(() => searchParams.get("rules") === "clash");
   const [copied, setCopied] = useState(false);
   const [rulesTab, setRulesTab] = useState<"rules" | "types" | "cards">("rules");
   const [maxPlayers, setMaxPlayers] = useState(4);
@@ -24,9 +24,7 @@ export function CreateClashRoomButton() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    const rulesParam = searchParams.get("rules");
-    if (rulesParam === "clash") {
-      setIsRulesOpen(true);
+    if (searchParams.get("rules") === "clash") {
       router.replace(window.location.pathname);
     }
   }, [searchParams, router]);
@@ -46,7 +44,7 @@ export function CreateClashRoomButton() {
     setCreating(true);
 
     try {
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomId = createRoomId();
 
       const initialRoom: ClashRoomState = {

@@ -133,14 +133,6 @@ function resolveShutterSurfaceClass(cardType: Card["type"]) {
   }
 }
 
-function getShutterTransformClass(isRevealed: boolean, isPeeking: boolean) {
-  if (!isRevealed) {
-    return "-translate-y-full";
-  }
-
-  return isPeeking ? "-translate-y-[82%]" : "translate-y-0";
-}
-
 function voteDotClass(team: ActiveTeam) {
   switch (team) {
     case "Red":
@@ -207,6 +199,7 @@ export function GameBoard({
   useEffect(() => {
     const revealedCardIds = new Set(board.filter((card) => card.isRevealed).map((card) => card.id));
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- تنظيف بطاقات الـ peek المكشوفة عند تغيّر حالة اللوحة
     setPeekedCards((currentValue) => {
       const nextValue = Object.fromEntries(
         Object.entries(currentValue).filter(([cardId, isPeeked]) => isPeeked && revealedCardIds.has(Number(cardId))),

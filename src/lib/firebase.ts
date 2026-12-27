@@ -15,6 +15,9 @@ export const isFirebaseConfigured = Object.values(firebaseConfig).every(Boolean)
 
 let database: Database | null = null;
 
+export const FIREBASE_CONFIG_MISSING_MESSAGE =
+  "لم يتم ضبط إعدادات Firebase. أضف متغيرات NEXT_PUBLIC_FIREBASE_* إلى ملف .env.local.";
+
 export function getRealtimeDatabase() {
   if (!isFirebaseConfigured) {
     return null;
@@ -26,4 +29,18 @@ export function getRealtimeDatabase() {
   }
 
   return database;
+}
+
+/**
+ * Same as getRealtimeDatabase, but fails with an explicit Arabic message instead of the
+ * generic "Firebase App '[DEFAULT]' has not been initialized" error when env vars are missing.
+ */
+export function requireRealtimeDatabase(): Database {
+  const instance = getRealtimeDatabase();
+
+  if (!instance) {
+    throw new Error(FIREBASE_CONFIG_MISSING_MESSAGE);
+  }
+
+  return instance;
 }

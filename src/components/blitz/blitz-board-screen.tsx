@@ -4,7 +4,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { useBlitzRoom } from "../../hooks/use-blitz-room";
 import { GameBoard } from "../game-board";
 import { BLITZ_POOL_LABELS } from "../../lib/blitz-categories";
-import type { BlitzRoomPlayer, BlitzTeam, Card, CardType } from "../../types/game";
+import { STATS_STORAGE_KEYS } from "../../lib/player-session";
+import type { BlitzCard, BlitzRoomPlayer, BlitzTeam, Card, CardType } from "../../types/game";
 
 interface BlitzBoardScreenProps {
   roomId: string;
@@ -278,14 +279,18 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
   const [localWrongCardId, setLocalWrongCardId] = useState<number | null>(null);
 
   // مراقبة النقرة الخاطئة الأخيرة لتشغيل التأثير البصري
+  const lastWrongClick = room?.lastWrongClick ?? null;
+  const lastWrongTimestamp = lastWrongClick?.timestamp;
+  const lastWrongCardIdValue = lastWrongClick?.cardId;
+
   useEffect(() => {
-    if (room?.lastWrongClick) {
-      const { cardId, timestamp } = room.lastWrongClick;
-      const elapsed = Date.now() - timestamp;
+    if (lastWrongClick && lastWrongCardIdValue !== undefined && lastWrongTimestamp !== undefined) {
+      const elapsed = Date.now() - lastWrongTimestamp;
       const duration = 800; // إجمالي مدة التأثير 800ms
 
       if (elapsed < duration) {
-        setLocalWrongCardId(cardId);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- تأثير بصري مؤقت مرتبط بوقت النقرة الخاطئة القادمة من الغرفة
+        setLocalWrongCardId(lastWrongCardIdValue);
         const timer = setTimeout(() => {
           setLocalWrongCardId(null);
         }, duration - elapsed);
@@ -294,10 +299,10 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
     } else {
       setLocalWrongCardId(null);
     }
-  }, [room?.lastWrongClick?.timestamp, room?.lastWrongClick?.cardId]);
+  }, [lastWrongClick, lastWrongTimestamp, lastWrongCardIdValue]);
 
   // تتبع شبكة الكروت السابقة لمقارنتها بالجديدة وتحديد النقرات الصحيحة
-  const prevGridRef = useRef<any>(null);
+  const prevGridRef = useRef<BlitzCard[] | null>(null);
 
   // دالة لإنشاء وتسيير الجسيم الطائر (Fly Particle Effect)
   const createFlyingParticle = (startX: number, startY: number, endX: number, endY: number, team: string) => {
@@ -368,21 +373,24 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
   };
 
   // مراقبة شبكة الكروت لتشغيل تأثير تحليق النقاط عند الإجابة الصحيحة للفرق
+  const roomGrid = room?.grid;
+  const roomStatus = room?.status;
+
   useEffect(() => {
-    if (!room || room.status !== "playing") {
-      prevGridRef.current = room?.grid || null;
+    if (!roomStatus || roomStatus !== "playing") {
+      prevGridRef.current = roomGrid ?? null;
       return;
     }
 
     const prevGrid = prevGridRef.current;
-    const currentGrid = room.grid;
+    const currentGrid = roomGrid;
 
     if (prevGrid && currentGrid && prevGrid.length === currentGrid.length) {
       // نتحقق مما إذا كنا في نفس الجولة
-      const isSameRound = prevGrid.every((c: any, idx: number) => c.word === currentGrid[idx].word);
+      const isSameRound = prevGrid.every((c, idx) => c.word === currentGrid[idx].word);
 
       if (isSameRound) {
-        currentGrid.forEach((card: any, idx: number) => {
+        currentGrid.forEach((card, idx) => {
           const prevCard = prevGrid[idx];
           if (!prevCard.clickedBy && card.clickedBy) {
             // كارت تم نقره بنجاح للتو!
@@ -406,24 +414,35 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
       }
     }
 
-    prevGridRef.current = currentGrid;
-  }, [room?.grid, room?.status]);
+    prevGridRef.current = currentGrid ?? null;
+  }, [roomGrid, roomStatus]);
 
-  // مزامنة المسودات مع إعدادات الغرفة الفعلية من Firebase
+  // مزامنة المسودات مع إعدادات الغرفة الفعلية من Firebase (عند تغيّر الإعدادات فعلياً فقط)
+  const syncedBlitzSettingsRef = useRef<string>("");
+
   useEffect(() => {
-    if (room?.settings) {
-      setDraftTimer(room.settings.roundTimerSeconds);
-      setDraftScoreLimit(room.settings.scoreLimit);
-      setDraftPool(room.settings.categoryPools?.[0] || "all");
-      setDraftTeamCount(room.settings.teamCount ?? 3);
-      setDraftDifficultyLines(room.settings.difficultyLines ?? 0);
-      setDraftExtraChallenges(room.settings.extraChallenges ?? false);
+    if (!room?.settings) {
+      return;
     }
-  }, [room?.settings]);
+
+    const settingsKey = JSON.stringify(room.settings);
+    if (syncedBlitzSettingsRef.current === settingsKey) {
+      return;
+    }
+    syncedBlitzSettingsRef.current = settingsKey;
+
+    setDraftTimer(room.settings.roundTimerSeconds);
+    setDraftScoreLimit(room.settings.scoreLimit);
+    setDraftPool(room.settings.categoryPools?.[0] || "all");
+    setDraftTeamCount(room.settings.teamCount ?? 3);
+    setDraftDifficultyLines(room.settings.difficultyLines ?? 0);
+    setDraftExtraChallenges(room.settings.extraChallenges ?? false);
+  }, [room]);
 
   // إغلاق مودال الإعدادات تلقائياً عند بدء اللعب
   useEffect(() => {
     if (room?.status === "playing") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- إغلاق نافذة الإعدادات عند انتقال الغرفة لحالة اللعب
       setIsSettingsOpen(false);
     }
   }, [room?.status]);
@@ -438,11 +457,12 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
         hasAutoOpenedRef.current = true;
       }
     }
-  }, [room?.status, room?.players, playerId]);
+  }, [room, room?.status, room?.players, playerId]);
 
   // انضمام تلقائي للغرفة إذا كان الاسم محفوظاً في الجلسة مسبقاً
   useEffect(() => {
     if (isReady && room && playerId && playerName && !room.players?.[playerId] && !isAutoJoining) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- مؤشر تحميل أثناء طلب الانضمام التلقائي غير المتزامن
       setIsAutoJoining(true);
       joinBlitzRoom(playerName)
         .catch((err) => {
@@ -469,8 +489,8 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
     // توليد بصمة فريدة للعبة بليتز المنتهية لمنع تكرار الاحتساب
     const fingerprint = `blitz-${roomId}-${room.grid.map((card) => card.word).join(",")}`;
 
-    const STATS_KEY = "iraqi-codenames-stats";
-    const PROCESSED_GAMES_KEY = "iraqi-codenames-processed-games";
+    const STATS_KEY = STATS_STORAGE_KEYS.blitz.stats;
+    const PROCESSED_GAMES_KEY = STATS_STORAGE_KEYS.blitz.processed;
 
     const rawProcessed = localStorage.getItem(PROCESSED_GAMES_KEY);
     let processed: string[] = [];
@@ -509,7 +529,7 @@ export function BlitzBoardScreen({ roomId }: BlitzBoardScreenProps) {
 
     localStorage.setItem(STATS_KEY, JSON.stringify(stats));
     localStorage.setItem(PROCESSED_GAMES_KEY, JSON.stringify(processed));
-  }, [room?.status, room?.winner, room?.grid, room?.players, playerId, roomId]);
+  }, [room, playerId, roomId]);
 
   if (!isReady) {
     return (

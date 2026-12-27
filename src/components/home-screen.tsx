@@ -1,14 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useGameRoom } from "../context/game-room-context";
 import { getRealtimeDatabase } from "../lib/firebase";
+import { STATS_STORAGE_KEYS } from "../lib/player-session";
 import { ref, get } from "firebase/database";
 import { CreateBlitzRoomButton } from "./blitz/CreateBlitzRoom";
 import { CreateClashRoomButton } from "./clash/CreateClashRoom";
 import { motion, AnimatePresence } from "framer-motion";
+
+type PlayerStats = { played: number; won: number; lost: number };
+
+const EMPTY_STATS: PlayerStats = { played: 0, won: 0, lost: 0 };
+
+function readStoredStats(key: string): PlayerStats {
+  if (typeof window === "undefined") {
+    return EMPTY_STATS;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as PlayerStats) : EMPTY_STATS;
+  } catch {
+    return EMPTY_STATS;
+  }
+}
 
 function normalizeRoomCode(value: string | null) {
   return (value ?? "").replace(/\D/g, "").slice(0, 5);
@@ -50,7 +68,6 @@ export function HomeScreen() {
   const {
     createRoom,
     joinRoom,
-    leaveRoom,
     roomId: activeRoomId,
     playerName,
     isBusy,
@@ -72,19 +89,27 @@ export function HomeScreen() {
   const [isJoinExpanded, setIsJoinExpanded] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
-  const [clashStats, setClashStats] = useState<{ played: number; won: number; lost: number }>({ played: 0, won: 0, lost: 0 });
-  const [activeStatsTab, setActiveStatsTab] = useState<"clash" | "blitz">("clash");
-  const [isCodenamesRulesOpen, setIsCodenamesRulesOpen] = useState(false);
+  const [clashStats, setClashStats] = useState<PlayerStats>(() => readStoredStats(STATS_STORAGE_KEYS.clash.stats));
+  const [blitzStats, setBlitzStats] = useState<PlayerStats>(() => readStoredStats(STATS_STORAGE_KEYS.blitz.stats));
+  const [activeStatsTab, setActiveStatsTab] = useState<"clash" | "codenames" | "blitz">("clash");
+  const [isCodenamesRulesOpen, setIsCodenamesRulesOpen] = useState(
+    () => searchParams.get("rules") === "codenames",
+  );
   const [codenamesTab, setCodenamesTab] = useState<"rules" | "cards">("rules");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const rulesParam = searchParams.get("rules");
-    if (rulesParam === "codenames") {
-      setIsCodenamesRulesOpen(true);
+    if (searchParams.get("rules") === "codenames") {
       router.replace(window.location.pathname);
     }
   }, [searchParams, router]);
+
+  const activeStats =
+    activeStatsTab === "clash"
+      ? clashStats
+      : activeStatsTab === "blitz"
+        ? blitzStats
+        : (playerStats ?? EMPTY_STATS);
 
   function handleCopyCodenamesLink() {
     const shareUrl = `${window.location.origin}${window.location.pathname}?rules=codenames`;
@@ -93,15 +118,6 @@ export function HomeScreen() {
       setTimeout(() => setCopied(false), 2000);
     });
   }
-
-  useEffect(() => {
-    const rawClash = localStorage.getItem("clash-game-stats");
-    if (rawClash) {
-      try {
-        setClashStats(JSON.parse(rawClash));
-      } catch { }
-    }
-  }, []);
 
 
 
@@ -268,15 +284,28 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => {
-              setActiveStatsTab("blitz");
+              setActiveStatsTab("codenames");
               setIsConfirmingReset(false);
             }}
-            className={`flex-1 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer ${activeStatsTab === "blitz"
+            className={`flex-1 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer ${activeStatsTab === "codenames"
               ? "bg-[#3B82F6]/20 text-[#60A5FA] border border-[#3B82F6]/10 shadow-sm"
               : "text-slate-450 hover:text-slate-200"
               }`}
           >
             كود نيمز
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveStatsTab("blitz");
+              setIsConfirmingReset(false);
+            }}
+            className={`flex-1 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer ${activeStatsTab === "blitz"
+              ? "bg-amber-500/20 text-amber-300 border border-amber-500/10 shadow-sm"
+              : "text-slate-450 hover:text-slate-200"
+              }`}
+          >
+            بليتز
           </button>
         </div>
 
@@ -285,7 +314,7 @@ export function HomeScreen() {
           {/* لعبت */}
           <div className="flex flex-col items-center">
             <span className="text-base font-black text-[#F8FAFC]">
-              {activeStatsTab === "clash" ? clashStats.played : (playerStats?.played ?? 0)}
+              {activeStats.played}
             </span>
             <span className="text-[10px] font-bold text-[#94A3B8] mt-0.5">لعبت</span>
           </div>
@@ -293,7 +322,7 @@ export function HomeScreen() {
           {/* فزت */}
           <div className="flex flex-col items-center border-r border-white/5">
             <span className="text-base font-black text-[#34D399]">
-              {activeStatsTab === "clash" ? clashStats.won : (playerStats?.won ?? 0)}
+              {activeStats.won}
             </span>
             <span className="text-[10px] font-bold text-[#94A3B8] mt-0.5">فوز</span>
           </div>
@@ -301,7 +330,7 @@ export function HomeScreen() {
           {/* خسرت */}
           <div className="flex flex-col items-center border-r border-white/5">
             <span className="text-base font-black text-[#F87171]">
-              {activeStatsTab === "clash" ? clashStats.lost : (playerStats?.lost ?? 0)}
+              {activeStats.lost}
             </span>
             <span className="text-[10px] font-bold text-[#94A3B8] mt-0.5">خسارة</span>
           </div>
@@ -309,11 +338,7 @@ export function HomeScreen() {
           {/* نسبة الفوز */}
           <div className="flex flex-col items-center border-r border-white/5">
             <span className="text-base font-black text-[#FBBF24]">
-              {(() => {
-                const played = activeStatsTab === "clash" ? clashStats.played : (playerStats?.played ?? 0);
-                const won = activeStatsTab === "clash" ? clashStats.won : (playerStats?.won ?? 0);
-                return played > 0 ? Math.round((won / played) * 100) : 0;
-              })()}%
+              {activeStats.played > 0 ? Math.round((activeStats.won / activeStats.played) * 100) : 0}%
             </span>
             <span className="text-[10px] font-bold text-[#94A3B8] mt-0.5">نسبة الفوز</span>
           </div>
@@ -329,9 +354,13 @@ export function HomeScreen() {
             onClick={() => {
               if (isConfirmingReset) {
                 if (activeStatsTab === "clash") {
-                  localStorage.removeItem("clash-game-stats");
-                  localStorage.removeItem("clash-game-processed-games");
-                  setClashStats({ played: 0, won: 0, lost: 0 });
+                  localStorage.removeItem(STATS_STORAGE_KEYS.clash.stats);
+                  localStorage.removeItem(STATS_STORAGE_KEYS.clash.processed);
+                  setClashStats(EMPTY_STATS);
+                } else if (activeStatsTab === "blitz") {
+                  localStorage.removeItem(STATS_STORAGE_KEYS.blitz.stats);
+                  localStorage.removeItem(STATS_STORAGE_KEYS.blitz.processed);
+                  setBlitzStats(EMPTY_STATS);
                 } else {
                   resetPlayerStats();
                 }
@@ -458,7 +487,7 @@ export function HomeScreen() {
                       <div className="bg-slate-950/30 border border-white/5 rounded-2xl p-4">
                         <h3 className="font-black text-[#60A5FA] text-base mb-2">🎯 الهدف من اللعبة</h3>
                         <p className="text-slate-350">
-                          كود نيمز هي لعبة ذكاء وتواصل بين فريقين (الأحمر والأزرق). الهدف هو كشف جميع كلمات فريقك الموجودة على اللوحة بناءً على تلميحات "مرشد الشفرة". الفريق الذي يكشف جميع كلماته أولاً هو الفائز!
+                          كود نيمز هي لعبة ذكاء وتواصل بين فريقين (الأحمر والأزرق). الهدف هو كشف جميع كلمات فريقك الموجودة على اللوحة بناءً على تلميحات &quot;مرشد الشفرة&quot;. الفريق الذي يكشف جميع كلماته أولاً هو الفائز!
                         </p>
                       </div>
 

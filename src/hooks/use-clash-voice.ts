@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDatabase, ref, set, push, onValue, off, remove } from "firebase/database";
+import { ref, set, push, onValue, off, remove, type DataSnapshot } from "firebase/database";
 import { getRealtimeDatabase } from "../lib/firebase";
 import type { ClashPlayer } from "../types/organClash";
 
@@ -58,15 +58,18 @@ export function useClashVoice(
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcsRef = useRef<Record<string, RTCPeerConnection>>({});
-  const listenersRef = useRef<Record<string, { path: string; cb: any }[]>>({});
+  const listenersRef = useRef<Record<string, { path: string; cb: (snap: DataSnapshot) => void }[]>>({});
   // تخزين ICE candidates مؤقتاً حتى يتم setRemoteDescription
   const pendingCandidatesRef = useRef<Record<string, RTCIceCandidateInit[]>>({});
   const remoteDescSetRef = useRef<Record<string, boolean>>({});
 
-  const database = getRealtimeDatabase() || getDatabase();
+  const database = getRealtimeDatabase();
 
   // تتبع قائمة اللاعبين الأحياء لتجنب re-render المتكرر
   const prevPeerIdsRef = useRef<string>("");
+
+  // مرجع دالة الاتصال لاستخدامه داخل معالجات أحداث ICE دون الإشارة إلى دالة لم تُعرَّف بعد
+  const connectToPeerRef = useRef<(peerId: string) => Promise<void>>(async () => {});
 
   const handleTrack = useCallback((peerId: string, track: MediaStreamTrack) => {
     let el = document.getElementById(`audio-peer-${peerId}`) as HTMLAudioElement;
@@ -95,7 +98,8 @@ export function useClashVoice(
     });
   }, []);
 
-  const addDbListener = (peerId: string, pathStr: string, callback: (snap: any) => void) => {
+  const addDbListener = (peerId: string, pathStr: string, callback: (snap: DataSnapshot) => void) => {
+    if (!database) return;
     const dbRef = ref(database, pathStr);
     onValue(dbRef, callback);
     if (!listenersRef.current[peerId]) {
@@ -105,6 +109,7 @@ export function useClashVoice(
   };
 
   const clearDbListeners = (peerId: string) => {
+    if (!database) return;
     const pListeners = listenersRef.current[peerId];
     if (pListeners) {
       pListeners.forEach((l) => {
@@ -177,7 +182,6 @@ export function useClashVoice(
     } else {
       setIsMuted(true);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // تفعيل نظام الصوت للاستماع فقط (بدون فتح المايك)
@@ -187,9 +191,10 @@ export function useClashVoice(
       setIsMuted(true);
       setVoiceActive(true);
 
+      if (!database) return;
       const playerMuteRef = ref(database, `clashRooms/${roomId}/players/${playerId}/isMuted`);
       await set(playerMuteRef, true);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Error initializing voice:", err);
       setError("تعذر تفعيل نظام الصوت.");
     }
@@ -243,8 +248,10 @@ export function useClashVoice(
         setIsMuted(false);
       }
 
-      const playerMuteRef = ref(database, `clashRooms/${roomId}/players/${playerId}/isMuted`);
-      await set(playerMuteRef, nextMuted);
+      if (database) {
+        const playerMuteRef = ref(database, `clashRooms/${roomId}/players/${playerId}/isMuted`);
+        await set(playerMuteRef, nextMuted);
+      }
     } catch (err) {
       console.error("Error toggling mute/unmute:", err);
       setError("تعذر فتح المايك. يرجى التأكد من صلاحيات المايكروفون.");
@@ -279,6 +286,8 @@ export function useClashVoice(
 
   // إنشاء اتصال مع peer واحد
   const connectToPeer = useCallback(async (peerId: string) => {
+    if (!database) return;
+
     // تنظيف أي اتصال سابق
     cleanupPeer(peerId);
 
@@ -316,7 +325,7 @@ export function useClashVoice(
         setTimeout(() => {
           if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") {
             console.warn(`[Voice] Peer ${peerId} still disconnected, reconnecting...`);
-            connectToPeer(peerId).catch(console.error);
+            connectToPeerRef.current(peerId).catch(console.error);
           }
         }, 5000);
       }
@@ -351,7 +360,7 @@ export function useClashVoice(
         await set(ref(database, `${signalingBase}/offer`), { sdp: offer.sdp, type: offer.type });
 
         // استمع للرد
-        addDbListener(peerId, `${signalingBase}/answer`, (snapshot: any) => {
+        addDbListener(peerId, `${signalingBase}/answer`, (snapshot: DataSnapshot) => {
           if (!snapshot.exists()) return;
           if (pc.signalingState !== "have-local-offer") return;
 
@@ -366,15 +375,16 @@ export function useClashVoice(
 
         // استمع لمرشحي المستقبِل
         const addedCands = new Set<string>();
-        addDbListener(peerId, `${signalingBase}/receiverCandidates`, (snapshot: any) => {
+        addDbListener(peerId, `${signalingBase}/receiverCandidates`, (snapshot: DataSnapshot) => {
           if (!snapshot.exists()) return;
           const data = snapshot.val();
           if (!data) return;
-          Object.values(data).forEach((val: any) => {
-            const str = JSON.stringify(val);
+          Object.values(data).forEach((val) => {
+            const candidate = val as RTCIceCandidateInit;
+            const str = JSON.stringify(candidate);
             if (!addedCands.has(str)) {
               addedCands.add(str);
-              safeAddIceCandidate(peerId, val);
+              safeAddIceCandidate(peerId, candidate);
             }
           });
         });
@@ -383,7 +393,7 @@ export function useClashVoice(
       }
     } else {
       // المستقبِل
-      addDbListener(peerId, `${signalingBase}/offer`, async (snapshot: any) => {
+      addDbListener(peerId, `${signalingBase}/offer`, async (snapshot: DataSnapshot) => {
         if (!snapshot.exists()) return;
         // قبول العرض حتى لو لم يكن stable (إعادة negotiation)
         if (pc.signalingState !== "stable" && pc.signalingState !== "have-local-offer") return;
@@ -404,15 +414,16 @@ export function useClashVoice(
 
       // استمع لمرشحي المبادر
       const addedCands = new Set<string>();
-      addDbListener(peerId, `${signalingBase}/callerCandidates`, (snapshot: any) => {
+      addDbListener(peerId, `${signalingBase}/callerCandidates`, (snapshot: DataSnapshot) => {
         if (!snapshot.exists()) return;
         const data = snapshot.val();
         if (!data) return;
-        Object.values(data).forEach((val: any) => {
-          const str = JSON.stringify(val);
+        Object.values(data).forEach((val) => {
+          const candidate = val as RTCIceCandidateInit;
+          const str = JSON.stringify(candidate);
           if (!addedCands.has(str)) {
             addedCands.add(str);
-            safeAddIceCandidate(peerId, val);
+            safeAddIceCandidate(peerId, candidate);
           }
         });
       });
@@ -420,9 +431,13 @@ export function useClashVoice(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerId, roomId, database, handleTrack, cleanupPeer, safeAddIceCandidate, flushPendingCandidates]);
 
+  useEffect(() => {
+    connectToPeerRef.current = connectToPeer;
+  }, [connectToPeer]);
+
   // بناء وكسر الـ peer connections مع اللاعبين الآخرين
   useEffect(() => {
-    if (!voiceActive || !players) return;
+    if (!voiceActive || !players || !database) return;
 
     const alivePeers = Object.keys(players)
       .filter((pid) => pid !== playerId && !players[pid].isZombie)
@@ -446,7 +461,7 @@ export function useClashVoice(
       if (pcsRef.current[peerId]) return; // الاتصال موجود بالفعل
       connectToPeer(peerId).catch(console.error);
     });
-  }, [voiceActive, players, roomId, playerId, cleanupPeer, connectToPeer]);
+  }, [voiceActive, players, roomId, playerId, database, cleanupPeer, connectToPeer]);
 
   // تنظيف عند إلغاء التحميل أو مغادرة الجلسة
   useEffect(() => {

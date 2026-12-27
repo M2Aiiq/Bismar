@@ -23,12 +23,11 @@ import {
   shuffleList,
 } from "../lib/game";
 import { getRealtimeDatabase, isFirebaseConfigured } from "../lib/firebase";
+import { SESSION_STORAGE_KEYS, STATS_STORAGE_KEYS } from "../lib/player-session";
 import { getActiveTeams, isActiveTeam, nextTeam, type ActiveTeam } from "../lib/teams";
 import type { Difficulty, Player, Role, Room, RoomSettings, Team, TeamCount, TurnPhase, WordCategory } from "../types/game";
 
 type PlayerTeam = ActiveTeam;
-// Temporary bypass requested by the user to preview the next screen before restoring team readiness rules.
-const BYPASS_LOBBY_READY_CHECK = true;
 
 function getNextTurnEndsAt(roundTimerSeconds: number) {
   return Date.now() + roundTimerSeconds * 1000;
@@ -269,7 +268,7 @@ interface SessionState {
   roomId?: string;
 }
 
-const SESSION_STORAGE_KEY = "iraqi-codenames-session";
+const SESSION_STORAGE_KEY = SESSION_STORAGE_KEYS.codenames;
 
 const GameRoomContext = createContext<GameRoomContextValue | null>(null);
 
@@ -345,10 +344,6 @@ function upsertPlayer(players: Player[], nextPlayer: Player) {
 }
 
 function ensurePlayableTeams(players: Player[], teamCount: TeamCount) {
-  if (BYPASS_LOBBY_READY_CHECK) {
-    return players.length > 0;
-  }
-
   return getActiveTeams(teamCount).every((team) => {
     const teamPlayers = players.filter((player) => player.team === team);
     return (
@@ -412,6 +407,23 @@ function applyTeamCountToPlayers(players: Player[], teamCount: TeamCount) {
   );
 }
 
+type PlayerStats = { played: number; won: number; lost: number };
+
+const EMPTY_PLAYER_STATS: PlayerStats = { played: 0, won: 0, lost: 0 };
+
+function readCodenamesStats(): PlayerStats {
+  if (typeof window === "undefined") {
+    return EMPTY_PLAYER_STATS;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(STATS_STORAGE_KEYS.codenames.stats);
+    return raw ? (JSON.parse(raw) as PlayerStats) : EMPTY_PLAYER_STATS;
+  } catch {
+    return EMPTY_PLAYER_STATS;
+  }
+}
+
 export function GameRoomProvider({ children, initialRoomId }: { children: ReactNode; initialRoomId?: string }) {
   const [roomId, setRoomId] = useState("");
   const [room, setRoom] = useState<Room | null>(null);
@@ -420,35 +432,17 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
   const [isReady, setIsReady] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [playerStats, setPlayerStats] = useState<{ played: number; won: number; lost: number } | null>(null);
+  const [playerStats, setPlayerStats] = useState<PlayerStats>(readCodenamesStats);
   const isLeavingRef = useRef(false);
   const wasInRoomRef = useRef(false);
   const [leftRoomCode, setLeftRoomCode] = useState<string | null>(null);
   const clearLeftRoomCode = useCallback(() => setLeftRoomCode(null), []);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const STATS_KEY = "iraqi-codenames-stats";
-      const raw = localStorage.getItem(STATS_KEY);
-      try {
-        if (raw) {
-          setPlayerStats(JSON.parse(raw));
-        } else {
-          setPlayerStats({ played: 0, won: 0, lost: 0 });
-        }
-      } catch {
-        setPlayerStats({ played: 0, won: 0, lost: 0 });
-      }
-    }
-  }, []);
-
   const resetPlayerStats = useCallback(() => {
     if (typeof window !== "undefined") {
-      const STATS_KEY = "iraqi-codenames-stats";
-      const PROCESSED_GAMES_KEY = "iraqi-codenames-processed-games";
-      localStorage.removeItem(STATS_KEY);
-      localStorage.removeItem(PROCESSED_GAMES_KEY);
-      setPlayerStats({ played: 0, won: 0, lost: 0 });
+      localStorage.removeItem(STATS_STORAGE_KEYS.codenames.stats);
+      localStorage.removeItem(STATS_STORAGE_KEYS.codenames.processed);
+      setPlayerStats(EMPTY_PLAYER_STATS);
     }
   }, []);
 
@@ -468,8 +462,8 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
       return;
     }
 
-    const STATS_KEY = "iraqi-codenames-stats";
-    const PROCESSED_GAMES_KEY = "iraqi-codenames-processed-games";
+    const STATS_KEY = STATS_STORAGE_KEYS.codenames.stats;
+    const PROCESSED_GAMES_KEY = STATS_STORAGE_KEYS.codenames.processed;
 
     const rawProcessed = localStorage.getItem(PROCESSED_GAMES_KEY);
     let processed: string[] = [];
@@ -509,8 +503,9 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
     localStorage.setItem(STATS_KEY, JSON.stringify(stats));
     localStorage.setItem(PROCESSED_GAMES_KEY, JSON.stringify(processed));
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- الإحصائيات تُحفظ أولاً في localStorage ثم تُعكس في الحالة لعرضها
     setPlayerStats(stats);
-  }, [room?.gameState, room?.winner, room?.board, playerId]);
+  }, [room, playerId]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {

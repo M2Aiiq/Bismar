@@ -2,36 +2,38 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getDatabase, ref, onValue, set, runTransaction, onDisconnect } from "firebase/database";
-import { getRealtimeDatabase } from "../lib/firebase";
-import type { ClashRoomState, ClashPlayer, ActionCard, OrganCard, PendingAction, GameLog } from "../types/organClash";
+import { ref, onValue, set, runTransaction, onDisconnect } from "firebase/database";
+import { FIREBASE_CONFIG_MISSING_MESSAGE, getRealtimeDatabase, requireRealtimeDatabase } from "../lib/firebase";
+import { readPlayerSession, writePlayerSession } from "../lib/player-session";
+import type { ClashRoomState, ActionCard, OrganCard, GameLog } from "../types/organClash";
 
-const SESSION_STORAGE_KEY = "iraqi-codenames-session";
 const IMMUNITY_DURATION_TURNS = 2;
 
-interface SessionData {
-  playerId: string;
-  playerName: string;
+function initPlayerId() {
+  if (typeof window === "undefined") return "";
+
+  const session = readPlayerSession("clash");
+  const nextPlayerId = session?.playerId ?? crypto.randomUUID();
+
+  if (!session?.playerId) {
+    writePlayerSession("clash", { playerId: nextPlayerId, playerName: session?.playerName ?? "" });
+  }
+
+  return nextPlayerId;
 }
 
-function readSession(): SessionData | null {
-  if (typeof window === "undefined") return null;
-  const data = localStorage.getItem(SESSION_STORAGE_KEY);
-  if (!data) return null;
-  try {
-    return JSON.parse(data) as SessionData;
-  } catch {
-    return null;
-  }
+function initPlayerName() {
+  if (typeof window === "undefined") return "";
+  return readPlayerSession("clash")?.playerName ?? "";
 }
 
-function saveSession(playerId: string, playerName: string) {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(
-      SESSION_STORAGE_KEY,
-      JSON.stringify({ playerId, playerName })
-    );
-  }
+/** هل هذا اللاعب هو المضيف الحالي للغرفة؟ (فحص داخل المعاملة) */
+function isClashHost(currentRoom: ClashRoomState, playerId: string) {
+  return currentRoom.players?.[playerId]?.isHost === true;
+}
+
+function isRoomPlayer(currentRoom: ClashRoomState, playerId: string) {
+  return Boolean(currentRoom.players?.[playerId]);
 }
 
 export function createInitialDeck(organsCount: number = 7): ActionCard[] {
@@ -304,7 +306,7 @@ function transitionToNextTurn(currentRoom: ClashRoomState) {
     if (nextPlayer) {
       if (nextPlayer.isZombie) {
         let drawPile = currentRoom.drawPile || [];
-        let discardPile = currentRoom.discardPile || [];
+        const discardPile = currentRoom.discardPile || [];
         if (drawPile.length === 0 && discardPile.length > 0) {
           drawPile = shuffleList(discardPile);
           currentRoom.discardPile = [];
@@ -346,7 +348,7 @@ function transitionToNextTurn(currentRoom: ClashRoomState) {
         currentRoom.discardPile.push(zombieAttack);
         currentRoom.drawPile = drawPile;
 
-        let nextNextIndex = (nextIndex + 1) % playerIds.length;
+        const nextNextIndex = (nextIndex + 1) % playerIds.length;
         currentRoom.currentTurnPlayerId = playerIds[nextNextIndex];
         currentRoom.turnPhase = "draw";
 
@@ -372,27 +374,21 @@ export function useClashRoom(roomId: string) {
     roomRef.current = room;
   }, [room]);
 
-  const [playerId, setPlayerId] = useState("");
-  const [playerName, setPlayerName] = useState("");
-  const [isReady, setIsReady] = useState(false);
+  const [playerId] = useState(initPlayerId);
+  const [playerName] = useState(initPlayerName);
+  const [isReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const isLeavingRef = useRef(false);
 
   useEffect(() => {
-    const session = readSession();
-    const nextPlayerId = session?.playerId ?? crypto.randomUUID();
-    const nextPlayerName = session?.playerName ?? "";
-
-    setPlayerId(nextPlayerId);
-    setPlayerName(nextPlayerName);
-    saveSession(nextPlayerId, nextPlayerName);
-    setIsReady(true);
-  }, []);
-
-  useEffect(() => {
     if (!isReady || !roomId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = getRealtimeDatabase();
+    if (!database) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- إظهار رسالة إعداد Firebase الناقص بدل انهيار الصفحة
+      setError(FIREBASE_CONFIG_MISSING_MESSAGE);
+      return;
+    }
     const roomRef = ref(database, `clashRooms/${roomId}`);
 
     const unsubscribe = onValue(
@@ -439,7 +435,8 @@ export function useClashRoom(roomId: string) {
   useEffect(() => {
     if (!isReady || !roomId || !playerId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = getRealtimeDatabase();
+    if (!database) return;
     const presenceRef = ref(database, `clashRooms/${roomId}/presence/${playerId}`);
     const connectedRef = ref(database, ".info/connected");
 
@@ -466,7 +463,7 @@ export function useClashRoom(roomId: string) {
         throw new Error("الاسم يجب أن يكون حرفين على الأقل.");
       }
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
@@ -497,7 +494,7 @@ export function useClashRoom(roomId: string) {
     if (!roomId || !playerId) return;
 
     isLeavingRef.current = true;
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     try {
@@ -533,15 +530,17 @@ export function useClashRoom(roomId: string) {
 
   const kickClashPlayer = useCallback(
     async (targetPlayerId: string) => {
-      if (!roomId || !playerId) return;
+      if (!roomId || !playerId || targetPlayerId === playerId) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
         if (!currentRoom) return currentRoom;
+        if (!isClashHost(currentRoom, playerId)) return currentRoom;
+        if (!currentRoom.players?.[targetPlayerId]) return currentRoom;
 
-        if (currentRoom.players) delete currentRoom.players[targetPlayerId];
+        delete currentRoom.players[targetPlayerId];
         if (currentRoom.presence) delete currentRoom.presence[targetPlayerId];
 
         return currentRoom;
@@ -554,11 +553,12 @@ export function useClashRoom(roomId: string) {
     async (targetPlayerId: string) => {
       if (!roomId || !playerId) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
         if (!currentRoom || !currentRoom.players || !currentRoom.players[targetPlayerId]) return currentRoom;
+        if (!isClashHost(currentRoom, playerId)) return currentRoom;
 
         Object.keys(currentRoom.players).forEach((pid) => {
           currentRoom.players[pid].isHost = (pid === targetPlayerId);
@@ -575,20 +575,28 @@ export function useClashRoom(roomId: string) {
       const currentRoom = roomRef.current;
       if (!roomId || !currentRoom) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
+      let rejectionReason: string | null = null;
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
+        rejectionReason = null;
+
         if (!currentRoom) return currentRoom;
+        if (!isClashHost(currentRoom, playerId)) {
+          rejectionReason = "فقط المضيف يمكنه بدء المعركة.";
+          return currentRoom;
+        }
 
         try {
           const playerIds = Object.keys(currentRoom.players || {});
           if (playerIds.length < 2) {
-            throw new Error("تحتاج إلى لاعبين على الأقل لبدء اللعبة.");
+            rejectionReason = "تحتاج إلى لاعبين على الأقل لبدء اللعبة.";
+            return currentRoom;
           }
 
           const activeOrgansCount = organsCount || 7;
-          let deck = shuffleList(createInitialDeck(activeOrgansCount));
+          const deck = shuffleList(createInitialDeck(activeOrgansCount));
 
           playerIds.forEach((pid) => {
             const playerHand: ActionCard[] = [];
@@ -661,8 +669,12 @@ export function useClashRoom(roomId: string) {
 
         return currentRoom;
       });
+
+      if (rejectionReason) {
+        throw new Error(rejectionReason);
+      }
     },
-    [roomId]
+    [roomId, playerId]
   );
 
   const drawCardAuto = useCallback(async () => {
@@ -670,11 +682,13 @@ export function useClashRoom(roomId: string) {
     if (!roomId || !currentRoom || currentRoom.status !== "playing" || currentRoom.turnPhase !== "draw") return;
     if (currentRoom.currentTurnPlayerId !== playerId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
       if (!currentRoom || currentRoom.status !== "playing" || currentRoom.turnPhase !== "draw") return currentRoom;
+      // نعتمد على صاحب الدور المخزَّن في قاعدة البيانات
+      if (currentRoom.currentTurnPlayerId !== playerId) return currentRoom;
 
       try {
         const activePid = currentRoom.currentTurnPlayerId;
@@ -693,7 +707,7 @@ export function useClashRoom(roomId: string) {
             if (drawPile.length === 0) {
               if (discardPile.length > 0) {
                 drawPile = shuffleList(discardPile);
-                currentRoom.discardPile = [];
+                discardPile = [];
               } else {
                 break;
               }
@@ -721,12 +735,14 @@ export function useClashRoom(roomId: string) {
       if (currentRoom.currentTurnPlayerId !== playerId) return;
       if (currentRoom.pendingAction) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
         if (!currentRoom || currentRoom.status !== "playing" || currentRoom.turnPhase !== "play") return currentRoom;
         if (currentRoom.pendingAction) return currentRoom;
+        // لا يلعب إلا صاحب الدور الحالي المسجَّل في قاعدة البيانات
+        if (currentRoom.currentTurnPlayerId !== playerId || !isRoomPlayer(currentRoom, playerId)) return currentRoom;
 
         try {
           const player = currentRoom.players[playerId];
@@ -785,6 +801,41 @@ export function useClashRoom(roomId: string) {
           }
           // 2. الكروت التكتيكية والعلاجية والحصانة والخردة تنفذ فوراً دون انتظار وتمرر الدور
           else {
+            // بطاقات المقاطعة تُلعب فقط داخل نافذة التنبيه الحرج
+            if (card.type === "instant") return currentRoom;
+
+            // التحقق من صلاحية الهدف قبل سحب الكارت من اليد حتى لا يضيع عند إدخال غير صالح
+            if (card.type === "cure") {
+              const cureTargetPlayer = currentRoom.players[targetPlayerId || playerId];
+              const cureTargetOrgan = targetOrganId
+                ? cureTargetPlayer?.organs?.find((o) => o.id === targetOrganId)
+                : undefined;
+
+              if (!cureTargetPlayer || !cureTargetOrgan) return currentRoom;
+
+              if (card.subType === "surgery") {
+                const hasAnyDead = cureTargetPlayer.organs.some((o) => o.isDead);
+                if (hasAnyDead) {
+                  if (!cureTargetOrgan.isDead) return currentRoom;
+                } else {
+                  const isInjured = cureTargetOrgan.hp < 2 || (cureTargetOrgan.afflictions?.length ?? 0) > 0;
+                  if (!isInjured) return currentRoom;
+                }
+              } else if (cureTargetOrgan.isDead) {
+                return currentRoom;
+              }
+            } else if (card.type === "immunity") {
+              const ownOrgan = targetOrganId ? player.organs.find((o) => o.id === targetOrganId) : undefined;
+              if (!ownOrgan || ownOrgan.isDead) return currentRoom;
+            } else if (card.type === "tactical") {
+              const tacticalTarget = targetPlayerId ? currentRoom.players[targetPlayerId] : null;
+              if (card.subType === "steal") {
+                if (!tacticalTarget?.hand || tacticalTarget.hand.length === 0) return currentRoom;
+              } else if (card.subType === "swap") {
+                if (!tacticalTarget) return currentRoom;
+              }
+            }
+
             player.hand.splice(cardIndex, 1);
 
             // أ. العلاجات
@@ -808,14 +859,6 @@ export function useClashRoom(roomId: string) {
                     targetOrgan.hp = 2;
                   }
                 } else if (card.subType === "surgery") {
-                  const hasAnyDead = targetPlayer?.organs?.some(o => o.isDead);
-                  if (hasAnyDead) {
-                    if (!targetOrgan.isDead) return currentRoom;
-                  } else {
-                    const isInjured = targetOrgan.hp < 2 || (targetOrgan.afflictions && targetOrgan.afflictions.length > 0);
-                    if (!isInjured) return currentRoom;
-                  }
-
                   targetOrgan.isDead = false;
                   targetOrgan.hp = 2;
                   targetOrgan.afflictions = [];
@@ -866,7 +909,7 @@ export function useClashRoom(roomId: string) {
                 for (let i = 0; i < 2; i++) {
                   if (drawPile.length === 0 && discardPile.length > 0) {
                     drawPile = shuffleList(discardPile);
-                    currentRoom.discardPile = [];
+                    discardPile = [];
                   }
                   if (drawPile.length > 0) {
                     const drawn = drawPile.pop()!;
@@ -923,11 +966,13 @@ export function useClashRoom(roomId: string) {
     const currentRoom = roomRef.current;
     if (!roomId || !currentRoom || !currentRoom.pendingAction) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
       if (!currentRoom || !currentRoom.pendingAction) return currentRoom;
+      // الحسم مسموح لصاحب الدور أو المضيف فقط
+      if (currentRoom.currentTurnPlayerId !== playerId && !isClashHost(currentRoom, playerId)) return currentRoom;
 
       try {
         const pending = currentRoom.pendingAction;
@@ -1038,111 +1083,8 @@ export function useClashRoom(roomId: string) {
             }
           }
         }
-        // Cures Rules
-        else if (card.type === "cure" && targetPlayer && targetOrgan) {
-          if (card.subType === "antibiotic") {
-            if (!targetOrgan.isDead) {
-              if (targetOrgan.afflictions && targetOrgan.afflictions.length > 0) {
-                targetOrgan.afflictions.pop();
-              }
-              targetOrgan.hp = Math.min(2, targetOrgan.hp + 1);
-            }
-          } else if (card.subType === "vitamin") {
-            if (!targetOrgan.isDead) {
-              targetOrgan.hp = Math.min(2, targetOrgan.hp + 1);
-            }
-          } else if (card.subType === "icu") {
-            if (!targetOrgan.isDead) {
-              targetOrgan.hp = 2;
-            }
-          } else if (card.subType === "surgery") {
-            const hasAnyDead = targetPlayer.organs.some(o => o.isDead);
-            if (hasAnyDead) {
-              if (!targetOrgan.isDead) return currentRoom;
-            } else {
-              const isInjured = targetOrgan.hp < 2 || (targetOrgan.afflictions && targetOrgan.afflictions.length > 0);
-              if (!isInjured) return currentRoom;
-            }
-
-            targetOrgan.isDead = false;
-            targetOrgan.hp = 2;
-            targetOrgan.afflictions = [];
-            clearVaccineEffect(targetOrgan);
-            if (targetOrgan.hasOrganicDiet) clearOrganicDietEffect(targetOrgan);
-            targetPlayer.isZombie = targetPlayer.organs.every((o) => o.isDead);
-          }
-        }
-        // Tactical Rules
-        else if (card.type === "tactical" && activePlayer) {
-          if (card.subType === "infection" && targetPlayer && targetOrgan && !targetOrgan.isDead) {
-            // Find active affliction from own organs
-            let extractedAffliction: string | undefined;
-            for (const organ of activePlayer.organs) {
-              if (organ.afflictions && organ.afflictions.length > 0) {
-                extractedAffliction = organ.afflictions.pop();
-                break;
-              }
-            }
-
-            if (extractedAffliction) {
-              if (targetOrgan.hasVaccine) {
-                clearVaccineEffect(targetOrgan);
-                addRoomLog(currentRoom, `🛡️ حمى اللقاح العضو ${targetOrgan.name} لـ ${targetPlayer.name} من العدوى وانتهى مفعوله!`, "immunity");
-              } else if (targetOrgan.hasOrganicDiet) {
-                targetOrgan.hasOrganicDiet = false;
-                addRoomLog(currentRoom, `🥦 حمى النظام الغذائي العضو ${targetOrgan.name} لـ ${targetPlayer.name} من العدوى وانتهى مفعوله!`, "immunity");
-              } else {
-                targetOrgan.hp = Math.max(0, targetOrgan.hp - 1);
-                if (targetOrgan.hp <= 0) {
-                  targetOrgan.isDead = true;
-                  targetOrgan.afflictions = [];
-                  clearVaccineEffect(targetOrgan);
-                } else {
-                  targetOrgan.afflictions = [...(targetOrgan.afflictions || []), extractedAffliction];
-                }
-
-                if (targetPlayer.organs.every((o) => o.isDead)) {
-                  targetPlayer.isZombie = true;
-                }
-              }
-            }
-          } else if (card.subType === "steal" && targetPlayer && targetPlayer.hand && targetPlayer.hand.length > 0) {
-            const randIndex = Math.floor(Math.random() * targetPlayer.hand.length);
-            const stolen = targetPlayer.hand.splice(randIndex, 1)[0];
-            if (!activePlayer.hand) activePlayer.hand = [];
-            activePlayer.hand.push(stolen);
-          } else if (card.subType === "sedative") {
-            currentRoom.skipAllOthers = true;
-          } else if (card.subType === "swap" && targetPlayer) {
-            const temp = activePlayer.hand || [];
-            activePlayer.hand = targetPlayer.hand || [];
-            targetPlayer.hand = temp;
-          } else if (card.subType === "doubleDraw") {
-            let drawPile = currentRoom.drawPile || [];
-            let discardPile = currentRoom.discardPile || [];
-            for (let i = 0; i < 2; i++) {
-              if (drawPile.length === 0 && discardPile.length > 0) {
-                drawPile = shuffleList(discardPile);
-                currentRoom.discardPile = [];
-              }
-              if (drawPile.length > 0) {
-                const drawn = drawPile.pop()!;
-                if (!activePlayer.hand) activePlayer.hand = [];
-                activePlayer.hand.push(drawn);
-              }
-            }
-            currentRoom.drawPile = drawPile;
-          }
-        }
-        // Immunity Rules
-        else if (card.type === "immunity" && activePlayer) {
-          if (card.subType === "vaccine" && targetOrgan && !targetOrgan.isDead) {
-            setVaccineEffect(targetOrgan);
-            targetOrgan.afflictions = [];
-          } else if (card.subType === "organicDiet" && targetOrgan && !targetOrgan.isDead) {
-            setOrganicDietEffect(targetOrgan);
-          }
-        }
+        // pendingAction يُنشأ فقط لبطاقات الهجوم، لذلك تُحسم هنا بطاقات الهجوم فقط.
+        // بطاقات العلاج والتكتيك والحصانة تُنفَّذ فوراً داخل playActionCard (منطق واحد لكل نوع بطاقة).
 
         if (!currentRoom.discardPile) currentRoom.discardPile = [];
         currentRoom.discardPile.push(card);
@@ -1168,38 +1110,37 @@ export function useClashRoom(roomId: string) {
 
       return currentRoom;
     });
-  }, [roomId]);
+  }, [roomId, playerId]);
 
   const playInstantCounter = useCallback(
     async (instantCardId: string) => {
       const currentRoom = roomRef.current;
       if (!roomId || !currentRoom || !currentRoom.pendingAction) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
         if (!currentRoom || !currentRoom.pendingAction) return currentRoom;
 
         try {
-          let counterPlayerId: string | null = null;
-          let cardIndex = -1;
+          const pending = currentRoom.pendingAction;
 
-          Object.keys(currentRoom.players).forEach((pid) => {
-            const p = currentRoom.players[pid];
-            const idx = p.hand.findIndex((c) => c.id === instantCardId && (c.subType === "antibody" || c.subType === "infection"));
-            if (idx !== -1) {
-              counterPlayerId = pid;
-              cardIndex = idx;
-            }
-          });
+          // المقاطعة حق المستهدف بالهجوم فقط، ولا يقاطع المهاجم هجومه
+          if (pending.playerId === playerId) return currentRoom;
+          if (pending.targetPlayerId && pending.targetPlayerId !== playerId) return currentRoom;
 
-          if (!counterPlayerId || cardIndex === -1) return currentRoom;
+          const counterPlayer = currentRoom.players[playerId];
+          if (!counterPlayer?.hand) return currentRoom;
 
-          const counterPlayer = currentRoom.players[counterPlayerId];
+          const cardIndex = counterPlayer.hand.findIndex(
+            (c) => c.id === instantCardId && (c.subType === "antibody" || c.subType === "infection")
+          );
+          if (cardIndex === -1) return currentRoom;
+
           const instantCard = counterPlayer.hand[cardIndex];
-          const pendingCard = currentRoom.pendingAction.card;
-          const attackerPid = currentRoom.pendingAction.playerId;
+          const pendingCard = pending.card;
+          const attackerPid = pending.playerId;
 
           counterPlayer.hand.splice(cardIndex, 1);
 
@@ -1256,7 +1197,7 @@ export function useClashRoom(roomId: string) {
         return currentRoom;
       });
     },
-    [roomId]
+    [roomId, playerId]
   );
 
   const endClashTurn = useCallback(async (forceByHost = false) => {
@@ -1267,11 +1208,14 @@ export function useClashRoom(roomId: string) {
     const isHost = currentRoom.players?.[playerId]?.isHost || false;
     if (!isMyTurn && !(forceByHost && isHost)) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (txRoom: ClashRoomState | null) => {
       if (!txRoom || txRoom.status !== "playing") return txRoom;
+      const callerIsCurrentTurn = txRoom.currentTurnPlayerId === playerId;
+      const callerIsHost = isClashHost(txRoom, playerId);
+      if (!callerIsCurrentTurn && !(forceByHost && callerIsHost)) return txRoom;
 
       try {
         transitionToNextTurn(txRoom);
@@ -1286,11 +1230,12 @@ export function useClashRoom(roomId: string) {
   const resetClashGame = useCallback(async () => {
     if (!roomId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
       if (!currentRoom) return currentRoom;
+      if (!isClashHost(currentRoom, playerId)) return currentRoom;
 
       try {
         currentRoom.status = "lobby";
@@ -1316,27 +1261,34 @@ export function useClashRoom(roomId: string) {
 
       return currentRoom;
     });
-  }, [roomId]);
+  }, [roomId, playerId]);
 
   const updateClashRoomSettings = useCallback(
     async (maxPlayers: number, initialHandSize: number, turnTimerSeconds: number, organsCount: number = 7) => {
       if (!roomId) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
-      const settingsRef = ref(database, `clashRooms/${roomId}/settings`);
+      const database = requireRealtimeDatabase();
+      const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
       try {
-        await set(settingsRef, {
-          maxPlayers,
-          initialHandSize,
-          turnTimerSeconds,
-          organsCount,
+        await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
+          if (!currentRoom) return currentRoom;
+          if (!isClashHost(currentRoom, playerId)) return currentRoom;
+
+          currentRoom.settings = {
+            maxPlayers,
+            initialHandSize,
+            turnTimerSeconds,
+            organsCount,
+          };
+
+          return currentRoom;
         });
       } catch (err) {
         console.error("Failed to update room settings:", err);
       }
     },
-    [roomId]
+    [roomId, playerId]
   );
 
   const drawAndReplaceCard = useCallback(async () => {
@@ -1345,11 +1297,12 @@ export function useClashRoom(roomId: string) {
     if (currentRoom.currentTurnPlayerId !== playerId) return;
     if (currentRoom.hasReplacedCardThisTurn) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
       if (!currentRoom || currentRoom.status !== "playing") return currentRoom;
+      if (currentRoom.currentTurnPlayerId !== playerId) return currentRoom;
       if (currentRoom.hasReplacedCardThisTurn) return currentRoom;
 
       try {
@@ -1366,7 +1319,7 @@ export function useClashRoom(roomId: string) {
 
         // 2. Draw a new card from drawPile
         let drawPile = currentRoom.drawPile || [];
-        let discardPile = currentRoom.discardPile || [];
+        const discardPile = currentRoom.discardPile || [];
 
         if (drawPile.length === 0 && discardPile.length > 0) {
           drawPile = shuffleList(discardPile);
@@ -1393,11 +1346,12 @@ export function useClashRoom(roomId: string) {
     const currentRoom = roomRef.current;
     if (!roomId || !currentRoom || currentRoom.status !== "playing") return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `clashRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: ClashRoomState | null) => {
       if (!currentRoom || currentRoom.status !== "playing") return currentRoom;
+      if (!isClashHost(currentRoom, playerId)) return currentRoom;
 
       try {
         const currentlyPaused = !!currentRoom.isPaused;
@@ -1419,7 +1373,7 @@ export function useClashRoom(roomId: string) {
 
       return currentRoom;
     });
-  }, [roomId]);
+  }, [roomId, playerId]);
 
   return {
     room,

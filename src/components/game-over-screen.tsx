@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useGameRoom } from "../context/game-room-context";
 import { teamLabel } from "../lib/teams";
@@ -52,16 +52,10 @@ function winnerBadgeClass(team: string | null) {
 
 export function GameOverScreen() {
   const { room, player, isBusy, resetGame } = useGameRoom();
-  const [isDismissed, setIsDismissed] = useState(false);
-
-  useEffect(() => {
-    if (!room) {
-      setIsDismissed(false);
-      return;
-    }
-
-    setIsDismissed(false);
-  }, [room?.roomId, room?.winner]);
+  // تُحفظ شاشة النهاية المخفاة لكل (غرفة + فائز)، فأي جولة جديدة تُظهرها من جديد دون آثار useEffect
+  const [dismissedGameKey, setDismissedGameKey] = useState<string | null>(null);
+  const gameKey = room ? `${room.roomId}:${room.winner ?? ""}` : null;
+  const isDismissed = gameKey !== null && dismissedGameKey === gameKey;
 
   if (!room || !player) {
     return null;
@@ -123,7 +117,7 @@ export function GameOverScreen() {
           </button>
           <button
             type="button"
-            onClick={() => setIsDismissed(true)}
+            onClick={() => setDismissedGameKey(gameKey)}
             className="rounded-xl border border-slate-800 bg-[#0F172A] px-4 py-3.5 text-sm text-slate-400 transition-colors hover:text-white disabled:opacity-50"
           >
             متابعة

@@ -2,64 +2,61 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getDatabase, ref, onValue, set, onDisconnect, runTransaction } from "firebase/database";
-import { getRealtimeDatabase } from "../lib/firebase";
+import { get, ref, onValue, set, onDisconnect, runTransaction } from "firebase/database";
+import { FIREBASE_CONFIG_MISSING_MESSAGE, getRealtimeDatabase, requireRealtimeDatabase } from "../lib/firebase";
+import { readPlayerSession, writePlayerSession } from "../lib/player-session";
 import { shuffleList } from "../lib/game";
 import { IRAQI_WORDS_BY_CATEGORY } from "../lib/words";
 import { getBlitzCategoriesByPool } from "../lib/blitz-categories";
 import type { BlitzCard, BlitzRoomPlayer, BlitzRoomState, BlitzTeam, BlitzRoomSettings } from "../types/game";
 
-const SESSION_STORAGE_KEY = "iraqi-codenames-session";
-
-interface SessionState {
-  playerId: string;
-  playerName: string;
-  roomId?: string;
-}
-
-function readSession(): SessionState | null {
+function initPlayerId() {
   if (typeof window === "undefined") {
-    return null;
+    return "";
   }
-  const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-  return raw ? JSON.parse(raw) : null;
+
+  const session = readPlayerSession("blitz");
+  const nextPlayerId = session?.playerId ?? crypto.randomUUID();
+
+  if (!session?.playerId) {
+    writePlayerSession("blitz", { playerId: nextPlayerId, playerName: session?.playerName ?? "" });
+  }
+
+  return nextPlayerId;
 }
 
-function saveSession(playerId: string, playerName: string) {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(
-      SESSION_STORAGE_KEY,
-      JSON.stringify({ playerId, playerName })
-    );
+function initPlayerName() {
+  if (typeof window === "undefined") {
+    return "";
   }
+
+  return readPlayerSession("blitz")?.playerName ?? "";
+}
+
+/** هل هذا اللاعب ما زال المضيف الفعلي للغرفة؟ (فحص داخل المعاملة) */
+function isRoomHost(currentRoom: BlitzRoomState, playerId: string) {
+  return currentRoom.players?.[playerId]?.isHost === true;
 }
 
 export function useBlitzRoom(roomId: string) {
   const router = useRouter();
   const [room, setRoom] = useState<BlitzRoomState | null>(null);
-  const [playerId, setPlayerId] = useState("");
-  const [playerName, setPlayerName] = useState("");
-  const [isReady, setIsReady] = useState(false);
+  const [playerId] = useState(initPlayerId);
+  const [playerName, setPlayerName] = useState(initPlayerName);
+  const [isReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const isLeavingRef = useRef(false);
-
-  // 1. تهيئة الجلسة المحلية عند البدء
-  useEffect(() => {
-    const session = readSession();
-    const nextPlayerId = session?.playerId ?? crypto.randomUUID();
-    const nextPlayerName = session?.playerName ?? "";
-
-    setPlayerId(nextPlayerId);
-    setPlayerName(nextPlayerName);
-    saveSession(nextPlayerId, nextPlayerName);
-    setIsReady(true);
-  }, []);
 
   // 2. الاتصال اللحظي بالغرفة ومزامنة البيانات مع Firebase
   useEffect(() => {
     if (!isReady || !roomId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = getRealtimeDatabase();
+    if (!database) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- إظهار رسالة إعداد Firebase الناقص بدل انهيار الصفحة
+      setError(FIREBASE_CONFIG_MISSING_MESSAGE);
+      return;
+    }
     const roomRef = ref(database, `blitzRooms/${roomId}`);
 
     const unsubscribe = onValue(
@@ -108,7 +105,8 @@ export function useBlitzRoom(roomId: string) {
   useEffect(() => {
     if (!isReady || !roomId || !playerId) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = getRealtimeDatabase();
+    if (!database) return;
     const presenceRef = ref(database, `blitzRooms/${roomId}/presence/${playerId}`);
     const connectedRef = ref(database, ".info/connected");
 
@@ -197,7 +195,7 @@ export function useBlitzRoom(roomId: string) {
         throw new Error("الاسم يجب أن يكون حرفين على الأقل.");
       }
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const playerRef = ref(database, `blitzRooms/${roomId}/players/${playerId}`);
 
       // تحقق مما إذا كانت الغرفة موجودة أولاً
@@ -218,7 +216,7 @@ export function useBlitzRoom(roomId: string) {
 
       await set(playerRef, newPlayer);
       setPlayerName(trimmedName);
-      saveSession(playerId, trimmedName);
+      writePlayerSession("blitz", { playerId, playerName: trimmedName });
     },
     [roomId, playerId]
   );
@@ -228,7 +226,7 @@ export function useBlitzRoom(roomId: string) {
     if (!roomId || !playerId) return;
 
     isLeavingRef.current = true;
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
     try {
@@ -267,13 +265,23 @@ export function useBlitzRoom(roomId: string) {
   // 6. طرد لاعب (للمضيف فقط)
   const kickBlitzPlayer = useCallback(
     async (targetPlayerId: string) => {
-      if (!roomId || !playerId) return;
+      if (!roomId || !playerId || targetPlayerId === playerId) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
-      const playerRef = ref(database, `blitzRooms/${roomId}/players/${targetPlayerId}`);
-      const presenceRef = ref(database, `blitzRooms/${roomId}/presence/${targetPlayerId}`);
-      await set(playerRef, null);
-      await set(presenceRef, null);
+      const database = requireRealtimeDatabase();
+      const roomPathRef = ref(database, `blitzRooms/${roomId}`);
+
+      await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
+        if (!currentRoom) return currentRoom;
+        if (!isRoomHost(currentRoom, playerId)) return currentRoom;
+        if (!currentRoom.players?.[targetPlayerId]) return currentRoom;
+
+        delete currentRoom.players[targetPlayerId];
+        if (currentRoom.presence) {
+          delete currentRoom.presence[targetPlayerId];
+        }
+
+        return currentRoom;
+      });
     },
     [roomId, playerId]
   );
@@ -283,7 +291,7 @@ export function useBlitzRoom(roomId: string) {
     async (team: BlitzTeam) => {
       if (!roomId || !playerId) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const teamRef = ref(database, `blitzRooms/${roomId}/players/${playerId}/team`);
       await set(teamRef, team);
     },
@@ -295,11 +303,12 @@ export function useBlitzRoom(roomId: string) {
     async (newSettings?: BlitzRoomSettings) => {
       if (!roomId || !room) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
         if (!currentRoom) return currentRoom;
+        if (!isRoomHost(currentRoom, playerId)) return currentRoom;
 
         try {
           if (newSettings) {
@@ -332,7 +341,7 @@ export function useBlitzRoom(roomId: string) {
         return currentRoom;
       });
     },
-    [roomId, room, generateRoundData]
+    [roomId, room, playerId, generateRoundData]
   );
 
   // 8. النقر التنافسي المتزامن (Firebase Transactions)
@@ -345,12 +354,16 @@ export function useBlitzRoom(roomId: string) {
         return; // يجب أن يكون في فريق للضغط
       }
 
-      const team = activePlayer.team;
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
         if (!currentRoom || currentRoom.status !== "playing") return currentRoom;
+
+        // نعتمد على الفريق المخزَّن في قاعدة البيانات وليس على حالة العميل
+        const txPlayer = currentRoom.players?.[playerId];
+        if (!txPlayer || txPlayer.team === "unassigned") return currentRoom;
+        const team = txPlayer.team as Exclude<BlitzTeam, "unassigned">;
 
         const card = currentRoom.grid?.[cardId];
         // إذا تم النقر عليه بالفعل من قبل أي لاعب، تجاهل الطلب
@@ -413,11 +426,12 @@ export function useBlitzRoom(roomId: string) {
   const nextBlitzRound = useCallback(async () => {
     if (!roomId || !room) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
+    const database = requireRealtimeDatabase();
     const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
     await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
       if (!currentRoom || currentRoom.status !== "playing") return currentRoom;
+      if (!isRoomHost(currentRoom, playerId)) return currentRoom;
 
       try {
         const usedCats = currentRoom.usedCategories || [];
@@ -434,18 +448,19 @@ export function useBlitzRoom(roomId: string) {
 
       return currentRoom;
     });
-  }, [roomId, room, generateRoundData]);
+  }, [roomId, room, playerId, generateRoundData]);
 
   // 10. إعادة تعيين اللعبة (العودة للوبي لبدء لعبة جديدة)
   const resetBlitzGame = useCallback(
     async (newSettings?: BlitzRoomSettings) => {
       if (!roomId || !room) return;
 
-      const database = getRealtimeDatabase() || getDatabase();
+      const database = requireRealtimeDatabase();
       const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
       await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
         if (!currentRoom) return currentRoom;
+        if (!isRoomHost(currentRoom, playerId)) return currentRoom;
 
         try {
           const settingsToUse = newSettings || currentRoom.settings;
@@ -477,22 +492,27 @@ export function useBlitzRoom(roomId: string) {
         return currentRoom;
       });
     },
-    [roomId, room, generateRoundData]
+    [roomId, room, playerId, generateRoundData]
   );
 
   // 11. إدارة وقت اللعبة التنافسي (المضيف فقط يقوم بخصم الوقت)
+  const isHostPlayer = Boolean(room?.players?.[playerId]?.isHost);
+  const roomStatus = room?.status;
+  const roomIsPaused = Boolean(room?.isPaused);
+
   useEffect(() => {
-    if (!room || room.status !== "playing" || room.isPaused || !roomId || !playerId) return;
+    if (roomStatus !== "playing" || roomIsPaused || !roomId || !playerId || !isHostPlayer) return;
 
-    const activePlayer = room.players[playerId];
-    if (!activePlayer || !activePlayer.isHost) return;
+    const database = getRealtimeDatabase();
+    if (!database) return;
 
-    const database = getRealtimeDatabase() || getDatabase();
     const roomPathRef = ref(database, `blitzRooms/${roomId}`);
 
     const interval = setInterval(() => {
       void runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
         if (!currentRoom || currentRoom.status !== "playing" || currentRoom.isPaused) return currentRoom;
+        // إذا انتقلت صلاحية المضيف أثناء العد، لا يستمر هذا العميل بخصم الوقت
+        if (!isRoomHost(currentRoom, playerId)) return currentRoom;
 
         if (currentRoom.timer <= 1) {
           // انتهى وقت الفئة الحالية! ننتقل للفئة التالية تلقائياً
@@ -535,16 +555,23 @@ export function useBlitzRoom(roomId: string) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [room?.status, room?.players, room?.isPaused, roomId, playerId, generateRoundData]);
+  }, [roomStatus, roomIsPaused, isHostPlayer, roomId, playerId, generateRoundData]);
 
 
   const togglePauseBlitzGame = useCallback(async () => {
     if (!roomId || !room || room.status !== "playing") return;
 
-    const database = getRealtimeDatabase() || getDatabase();
-    const isPausedRef = ref(database, `blitzRooms/${roomId}/isPaused`);
-    await set(isPausedRef, !room.isPaused);
-  }, [roomId, room]);
+    const database = requireRealtimeDatabase();
+    const roomPathRef = ref(database, `blitzRooms/${roomId}`);
+
+    await runTransaction(roomPathRef, (currentRoom: BlitzRoomState | null) => {
+      if (!currentRoom || currentRoom.status !== "playing") return currentRoom;
+      if (!isRoomHost(currentRoom, playerId)) return currentRoom;
+
+      currentRoom.isPaused = !currentRoom.isPaused;
+      return currentRoom;
+    });
+  }, [roomId, room, playerId]);
 
   return {
     room,
@@ -562,10 +589,4 @@ export function useBlitzRoom(roomId: string) {
     kickBlitzPlayer,
     togglePauseBlitzGame
   };
-}
-
-
-async function get(reference: any) {
-  const { get: fbGet } = await import("firebase/database");
-  return fbGet(reference);
 }

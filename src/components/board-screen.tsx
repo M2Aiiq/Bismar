@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 
 import { GameBoard } from "./game-board";
 import { GameOverScreen } from "./game-over-screen";
 import { RoomManagementPanel } from "./room-management-panel";
 import { useGameRoom } from "../context/game-room-context";
+<<<<<<< HEAD
 import { countHiddenCards, sanitizeClueText } from "../lib/game";
 import { getActiveTeams, isActiveTeam, teamLabel, type ActiveTeam } from "../lib/teams";
+=======
+import { countHiddenCards } from "../lib/game";
+import { getActiveTeams, teamLabel, type ActiveTeam } from "../lib/teams";
+>>>>>>> f43b7d4 (Harden rooms, restore lobby rules, fix card-loss bugs and clean lint)
 import type { Clue, Player, TurnPhase } from "../types/game";
 
 const CLUE_COUNT_OPTIONS = Array.from({ length: 9 }, (_, index) => String(index + 1));
@@ -24,7 +30,6 @@ interface TeamPanelProps {
   onJoinAsOperative: (team: ActiveTeam) => void;
   onJoinAsSpymaster: (team: ActiveTeam) => void;
   onKickPlayer: (playerId: string) => void;
-  isGameOver?: boolean;
 }
 
 function presenceDotClass(isOnline: boolean) {
@@ -228,7 +233,6 @@ function TeamPanel({
   onJoinAsOperative,
   onJoinAsSpymaster,
   onKickPlayer,
-  isGameOver = false,
 }: TeamPanelProps) {
   const orderedPlayers = [...players].sort((left, right) => {
     if (left.role === right.role) {
@@ -250,7 +254,7 @@ function TeamPanel({
     >
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         {isEliminated ? (
-          <img src="/dead.png" alt="" className="h-20 w-20 select-none object-contain opacity-85" />
+          <Image src="/dead.png" alt="" width={80} height={80} className="h-20 w-20 select-none object-contain opacity-85" />
         ) : (
           <span className="select-none text-[5.5rem] font-black leading-none text-white/16">{remainingCards}</span>
         )}
@@ -368,7 +372,6 @@ export function BoardScreen() {
 
   useEffect(() => {
     if (room?.gameState !== "Playing") {
-      setIsScreenshotBlur(false);
       return;
     }
 
@@ -392,7 +395,7 @@ export function BoardScreen() {
         }
         try {
           void navigator.clipboard.writeText("حماية لقطات الشاشة نشطة! يمنع تصوير الشاشة وغش الكلمات.");
-        } catch (e) {
+        } catch {
           // Ignore clipboard errors
         }
         setTimeout(() => setIsScreenshotBlur(false), 2000);
@@ -407,7 +410,7 @@ export function BoardScreen() {
         setIsScreenshotBlur(true);
         try {
           void navigator.clipboard.writeText("حماية لقطات الشاشة نشطة! يمنع تصوير الشاشة وغش الكلمات.");
-        } catch (e) {
+        } catch {
           // Ignore clipboard errors
         }
         setTimeout(() => setIsScreenshotBlur(false), 2000);
@@ -488,11 +491,13 @@ export function BoardScreen() {
 
   useEffect(() => {
     if (room?.gameState === "Lobby" && player?.isHost) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- فتح نافذة إعدادات الغرفة تلقائياً للمضيف عند الدخول للوبي
       setIsSettingsOpen(true);
     }
   }, [player?.isHost, room?.gameState]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- إعادة تشغيل حركة ظهور شريط التلميح عند تغيّر الدور
     setIsClueBarVisible(false);
 
     const timeoutId = window.setTimeout(() => {
@@ -507,9 +512,11 @@ export function BoardScreen() {
       latestSeenClueKeyRef.current = null;
       hasInitializedClueModalRef.current = false;
       latestTurnBannerKeyRef.current = null;
+      /* eslint-disable react-hooks/set-state-in-effect -- تصفير نوافذ التلميح والبانر عند فقدان بيانات الغرفة */
       setIncomingClue(null);
       setTurnBannerState(null);
       setIsTurnBannerVisible(false);
+      /* eslint-enable react-hooks/set-state-in-effect */
       return;
     }
 
@@ -550,8 +557,10 @@ export function BoardScreen() {
   useEffect(() => {
     if (!room || room.gameState !== "Playing") {
       latestTurnBannerKeyRef.current = null;
+      /* eslint-disable react-hooks/set-state-in-effect -- إخفاء بانر بداية الدور عند مغادرة حالة اللعب */
       setTurnBannerState(null);
       setIsTurnBannerVisible(false);
+      /* eslint-enable react-hooks/set-state-in-effect */
       return;
     }
 
@@ -569,7 +578,7 @@ export function BoardScreen() {
     latestTurnBannerKeyRef.current = nextBannerKey;
     setTurnBannerState({ team: room.currentTurn, phase: "Clue" });
     setIsTurnBannerVisible(true);
-  }, [room?.currentTurn, room?.gameState]);
+  }, [room, room?.currentTurn, room?.gameState]);
 
   useEffect(() => {
     if (!turnBannerState) {
@@ -633,6 +642,7 @@ export function BoardScreen() {
     return () => window.clearTimeout(timeoutId);
   }, [
     resolvePendingReveal,
+    room,
     room?.gameState,
     room?.isPaused,
     room?.pendingRevealAt,
@@ -656,6 +666,33 @@ export function BoardScreen() {
     return () => window.cancelAnimationFrame(animationId);
   }, [isClueBarVisible, visibleClues.length]);
 
+  // يجب أن تبقى جميع الـ Hooks قبل أي return مبكر (قواعد الـ Hooks)
+  useEffect(() => {
+    if (!room || !player) {
+      return;
+    }
+
+    if (room.gameState !== "Playing" || room.isPaused || room.pendingRevealCardId !== null || !room.turnEndsAt) {
+      handledExpiredTurnRef.current = null;
+      return;
+    }
+
+    const expiryKey = `${room.currentTurn}-${room.turnPhase}-${room.turnEndsAt}`;
+    const remaining = Math.max(0, room.turnEndsAt - nowMs);
+
+    if (remaining > 0) {
+      handledExpiredTurnRef.current = null;
+      return;
+    }
+
+    if (handledExpiredTurnRef.current === expiryKey) {
+      return;
+    }
+
+    handledExpiredTurnRef.current = expiryKey;
+    void expireTurnTimer();
+  }, [expireTurnTimer, nowMs, player, room]);
+
   if (!room || !player) {
     return null;
   }
@@ -675,7 +712,6 @@ export function BoardScreen() {
     player.team === room.currentTurn &&
     room.turnPhase === "Guess";
   const canStartNewGame = room.gameState === "GameOver" && player.isHost;
-  const canTogglePause = room.gameState === "Playing" && player.isHost;
   const activeTeams = getActiveTeams(room.settings.teamCount);
   const currentTeam = room.currentTurn;
   const isAssassinGameOver = room.gameState === "GameOver" && room.board.some((card) => card.type === "Control" && card.isRevealed);
@@ -709,36 +745,6 @@ export function BoardScreen() {
       ? Math.max(0, room.turnEndsAt - nowMs)
       : 0;
   const timerProgress = roundDurationMs <= 0 ? 0 : Math.min(1, Math.max(0, remainingMs / roundDurationMs));
-
-  useEffect(() => {
-    if (room.gameState !== "Playing" || room.isPaused || room.pendingRevealCardId !== null || !room.turnEndsAt) {
-      handledExpiredTurnRef.current = null;
-      return;
-    }
-
-    const expiryKey = `${room.currentTurn}-${room.turnPhase}-${room.turnEndsAt}`;
-
-    if (remainingMs > 0) {
-      handledExpiredTurnRef.current = null;
-      return;
-    }
-
-    if (handledExpiredTurnRef.current === expiryKey) {
-      return;
-    }
-
-    handledExpiredTurnRef.current = expiryKey;
-    void expireTurnTimer();
-  }, [
-    expireTurnTimer,
-    remainingMs,
-    room.currentTurn,
-    room.gameState,
-    room.isPaused,
-    room.pendingRevealCardId,
-    room.turnEndsAt,
-    room.turnPhase,
-  ]);
 
   const handleClueSend = () => {
     const sanitizedClue = sanitizeClueText(clueDraft);
@@ -797,7 +803,6 @@ export function BoardScreen() {
               onJoinAsOperative={(nextTeam) => joinTeamAs(nextTeam, "Operative")}
               onJoinAsSpymaster={(nextTeam) => joinTeamAs(nextTeam, "Spymaster")}
               onKickPlayer={(targetPlayerId) => kickPlayer(targetPlayerId)}
-              isGameOver={room.gameState === "GameOver"}
             />
           ) : (
             <div key={`team-slot-${index}`} aria-hidden="true" className="border border-transparent opacity-0" />
@@ -1062,7 +1067,7 @@ export function BoardScreen() {
       ) : null}
       {room.gameState === "GameOver" ? <GameOverScreen /> : null}
 
-      {isScreenshotBlur ? (
+      {isScreenshotBlur && room.gameState === "Playing" ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F172A]/90 backdrop-blur-xl transition-all duration-300">
           <div className="mx-4 text-center p-6 md:p-8 rounded-[2rem] border border-white/10 bg-[#1E293B] shadow-[0_0_50px_rgba(0,0,0,0.5)] max-w-md animate-in fade-in zoom-in-95 duration-200">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#EF4444]/15 text-[#EF4444] mb-4">
