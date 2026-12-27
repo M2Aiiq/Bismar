@@ -139,20 +139,36 @@ export function CreateBlitzRoomButton() {
 
   return (
     <>
-      <div className="flex gap-2 w-full">
+      <div className="flex gap-2.5 w-full">
         <button
           type="button"
           onClick={handleLaunchLobby}
           disabled={disabled}
-          className="flex-1 rounded-2xl border border-[#EF4444]/30 bg-[#7F1D1D]/20 px-5 py-4 text-base font-black text-[#FCA5A5] transition hover:bg-[#7F1D1D]/45 hover:border-[#EF4444] disabled:cursor-not-allowed disabled:bg-[#7F1D1D]/10 disabled:text-[#FCA5A5]/40"
+          className="group relative flex h-[64px] flex-1 items-center justify-between gap-3 rounded-2xl border border-amber-200/40 border-b-[5px] border-b-[#9A3412] bg-gradient-to-b from-[#F59E0B] to-[#EA580C] px-4 text-right text-[#FFFBEB] shadow-[0_6px_16px_rgba(234,88,12,0.34),inset_0_1px_0_rgba(255,255,255,0.4)] transition-all duration-100 hover:brightness-110 active:translate-y-[3px] active:border-b-[2px] active:shadow-[0_2px_8px_rgba(234,88,12,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 disabled:active:translate-y-0 disabled:active:border-b-[5px]"
         >
-          {creating ? "جاري إنشاء الغرفة..." : "العب بليتز"}
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/18 shadow-inner ring-1 ring-white/25 transition-transform duration-150 group-hover:scale-105">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 drop-shadow-sm">
+                <path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z" clipRule="evenodd" />
+              </svg>
+            </span>
+            <span className="flex flex-col leading-tight min-w-0">
+              <span className="text-base font-black tracking-wide drop-shadow-sm">
+                {creating ? "جاري إنشاء الغرفة..." : "بليتز"}
+              </span>
+              <span className="text-[11px] font-bold text-amber-50/90">تحدي السرعة والكلمات</span>
+            </span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5 shrink-0 text-white/80 transition-transform duration-150 group-hover:-translate-x-1">
+            <path fillRule="evenodd" d="M11.78 5.22a.75.75 0 0 1 0 1.06L8.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" clipRule="evenodd" />
+          </svg>
         </button>
         <button
           type="button"
           onClick={() => setIsRulesOpen(true)}
-          className="w-14 rounded-2xl border border-[#EF4444]/30 bg-[#7F1D1D]/20 flex items-center justify-center text-[#FCA5A5] hover:bg-[#7F1D1D]/45 hover:border-[#EF4444] transition text-xl font-black cursor-pointer shadow-lg shadow-rose-950/20"
+          className="flex h-[64px] w-[58px] shrink-0 items-center justify-center rounded-2xl border border-amber-400/35 border-b-[5px] border-b-[#431407] bg-gradient-to-b from-[#7C2D12] to-[#431407]/95 text-xl font-black text-[#FDE68A] shadow-[0_6px_14px_rgba(15,23,42,0.4),inset_0_1px_0_rgba(253,230,138,0.22)] transition-all duration-100 hover:brightness-125 active:translate-y-[3px] active:border-b-[2px] cursor-pointer"
           title="كيفية اللعب وقوانين بليتز"
+          aria-label="كيفية اللعب وقوانين بليتز"
         >
           ؟
         </button>

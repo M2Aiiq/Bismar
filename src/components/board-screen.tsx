@@ -6,7 +6,7 @@ import { GameBoard } from "./game-board";
 import { GameOverScreen } from "./game-over-screen";
 import { RoomManagementPanel } from "./room-management-panel";
 import { useGameRoom } from "../context/game-room-context";
-import { countHiddenCards } from "../lib/game";
+import { countHiddenCards, sanitizeClueText } from "../lib/game";
 import { getActiveTeams, isActiveTeam, teamLabel, type ActiveTeam } from "../lib/teams";
 import type { Clue, Player, TurnPhase } from "../types/game";
 
@@ -741,11 +741,13 @@ export function BoardScreen() {
   ]);
 
   const handleClueSend = () => {
-    if (!clueDraft.trim()) {
+    const sanitizedClue = sanitizeClueText(clueDraft);
+
+    if (!sanitizedClue) {
       return;
     }
 
-    void sendClue(clueDraft, Number(clueCount));
+    void sendClue(sanitizedClue, Number(clueCount));
     setClueDraft("");
     setClueCount("1");
   };
@@ -874,11 +876,61 @@ export function BoardScreen() {
                     </div>
                     <input
                       dir="rtl"
+                      lang="ar"
                       value={clueDraft}
-                      onChange={(event) => setClueDraft(event.target.value.replace(/\s/g, ""))}
+                      onChange={(event) => {
+                        const rawValue = event.target.value;
+                        const sanitizedValue = sanitizeClueText(rawValue);
+
+                        if (sanitizedValue !== rawValue) {
+                          event.target.value = sanitizedValue;
+
+                          if (/[A-Za-z]/.test(rawValue)) {
+                            showToast("الكتابة بالإنكليزية غير مسموحة");
+                          } else if (/[\s\u00A0\u200B\uFEFF]/.test(rawValue)) {
+                            showToast("المسافات غير مسموحة في التلميح");
+                          } else if (/(.)\1{2,}/u.test(rawValue)) {
+                            showToast("لا يمكن تكرار الحرف أكثر من مرتين متتاليتين");
+                          } else {
+                            showToast("يُسمح بالحروف العربية فقط بدون إيموجي أو رموز");
+                          }
+                        }
+
+                        setClueDraft(sanitizedValue);
+                      }}
                       onKeyDown={(event) => {
-                        if (event.key === " ") {
+                        if (event.ctrlKey || event.metaKey || event.altKey) {
+                          return;
+                        }
+
+                        if (event.key === " " || event.code === "Space" || /^\s$/.test(event.key)) {
                           event.preventDefault();
+                          showToast("المسافات غير مسموحة في التلميح");
+                          return;
+                        }
+
+                        if (/^[A-Za-z]$/.test(event.key)) {
+                          event.preventDefault();
+                          showToast("الكتابة بالإنكليزية غير مسموحة");
+                          return;
+                        }
+
+                        const isNamedControlKey = event.key.length > 1 && /^[A-Za-z0-9_]+$/.test(event.key);
+                        if (!isNamedControlKey) {
+                          if (sanitizeClueText(event.key) !== event.key) {
+                            event.preventDefault();
+                            showToast("يُسمح بالحروف العربية فقط بدون إيموجي أو رموز");
+                            return;
+                          }
+
+                          const start = event.currentTarget.selectionStart ?? clueDraft.length;
+                          const end = event.currentTarget.selectionEnd ?? clueDraft.length;
+                          const nextValue = `${clueDraft.slice(0, start)}${event.key}${clueDraft.slice(end)}`;
+
+                          if (/(.)\1{2,}/u.test(nextValue)) {
+                            event.preventDefault();
+                            showToast("لا يمكن تكرار الحرف أكثر من مرتين متتاليتين");
+                          }
                         }
                       }}
                       placeholder={`تلميح فريق ${teamLabel(currentTeam)}`}

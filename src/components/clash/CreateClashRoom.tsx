@@ -95,20 +95,34 @@ export function CreateClashRoomButton() {
 
   return (
     <>
-      <div className="flex gap-2 w-full">
+      <div className="flex gap-2.5 w-full">
         <button
           type="button"
           onClick={() => setIsOpen(true)}
           disabled={disabled}
-          className="flex-1 rounded-2xl border border-rose-500/30 bg-rose-950/20 px-5 py-4 text-base font-black text-rose-300 transition hover:bg-rose-950/40 hover:border-rose-500 disabled:cursor-not-allowed disabled:bg-rose-950/10 disabled:text-rose-300/40"
+          className="group relative flex h-[64px] flex-1 items-center justify-between gap-3 rounded-2xl border border-rose-300/35 border-b-[5px] border-b-[#881337] bg-gradient-to-b from-[#FB7185] to-[#E11D48] px-4 text-right text-[#FFF1F2] shadow-[0_6px_16px_rgba(225,29,72,0.34),inset_0_1px_0_rgba(255,255,255,0.35)] transition-all duration-100 hover:brightness-110 active:translate-y-[3px] active:border-b-[2px] active:shadow-[0_2px_8px_rgba(225,29,72,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 disabled:active:translate-y-0 disabled:active:border-b-[5px]"
         >
-          العب صراع الأعضاء
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/18 shadow-inner ring-1 ring-white/25 transition-transform duration-150 group-hover:scale-105">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 drop-shadow-sm">
+                <path d="m11.645 20.91-.007-.003-.022-.012a15.247 15.247 0 0 1-.383-.218 25.18 25.18 0 0 1-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0 1 12 5.052 5.5 5.5 0 0 1 16.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 0 1-4.244 3.17 15.247 15.247 0 0 1-.383.219l-.022.012-.007.004-.003.001a.752.752 0 0 1-.704 0l-.003-.001Z" />
+              </svg>
+            </span>
+            <span className="flex flex-col leading-tight min-w-0">
+              <span className="text-base font-black tracking-wide drop-shadow-sm">صراع الأعضاء</span>
+              <span className="text-[11px] font-bold text-rose-50/90">معركة بطاقات وصوت مباشر</span>
+            </span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5 shrink-0 text-white/80 transition-transform duration-150 group-hover:-translate-x-1">
+            <path fillRule="evenodd" d="M11.78 5.22a.75.75 0 0 1 0 1.06L8.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" clipRule="evenodd" />
+          </svg>
         </button>
         <button
           type="button"
           onClick={() => setIsRulesOpen(true)}
-          className="w-14 rounded-2xl border border-rose-500/30 bg-rose-950/20 flex items-center justify-center text-rose-300 hover:bg-rose-950/40 hover:border-rose-500 transition text-xl font-black cursor-pointer shadow-lg shadow-rose-950/20"
+          className="flex h-[64px] w-[58px] shrink-0 items-center justify-center rounded-2xl border border-rose-400/35 border-b-[5px] border-b-[#4C0519] bg-gradient-to-b from-[#881337] to-[#4C0519]/95 text-xl font-black text-[#FECDD3] shadow-[0_6px_14px_rgba(15,23,42,0.4),inset_0_1px_0_rgba(254,205,211,0.22)] transition-all duration-100 hover:brightness-125 active:translate-y-[3px] active:border-b-[2px] cursor-pointer"
           title="كيفية اللعب وقوانين صراع الأعضاء"
+          aria-label="كيفية اللعب وقوانين صراع الأعضاء"
         >
           ؟
         </button>

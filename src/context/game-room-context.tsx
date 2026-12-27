@@ -19,6 +19,7 @@ import {
   createPlayer,
   createRoomId,
   normalizeRoom,
+  sanitizeClueText,
   shuffleList,
 } from "../lib/game";
 import { getRealtimeDatabase, isFirebaseConfigured } from "../lib/firebase";
@@ -1231,11 +1232,11 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
           return;
         }
 
-        const trimmedText = text.trim().slice(0, 24);
+        const trimmedText = sanitizeClueText(text).slice(0, 24);
         const sanitizedCount = Math.min(9, Math.max(1, Math.round(count)));
 
         if (!trimmedText) {
-          throw new Error("اكتب التلميح أولاً.");
+          throw new Error("اكتب التلميح بحروف عربية فقط وبدون مسافات.");
         }
 
         const database = getRealtimeDatabase();

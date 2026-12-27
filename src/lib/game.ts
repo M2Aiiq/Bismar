@@ -12,6 +12,15 @@ const DEFAULT_SETTINGS: RoomSettings = {
 };
 
 const RECENT_BOARD_HISTORY_COUNT = 2;
+const DISALLOWED_CLUE_CHARS_REGEX =
+  /[^\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671\u067E\u0686\u0695\u0698\u06A4\u06A9\u06AF\u06B5\u06BE\u06C6\u06CC\u06CE\u06D5]+/g;
+const REPEATED_CLUE_CHARS_REGEX = /(.)\1{2,}/gu;
+
+export function sanitizeClueText(value: string) {
+  return value
+    .replace(DISALLOWED_CLUE_CHARS_REGEX, "")
+    .replace(REPEATED_CLUE_CHARS_REGEX, "$1$1");
+}
 
 export function createRoomId(length = 5) {
   const digits = "0123456789";

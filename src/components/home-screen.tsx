@@ -362,7 +362,7 @@ export function HomeScreen() {
       ) : null}
 
       <div className="relative z-10 grid w-full gap-4">
-        <div className="flex gap-2 w-full">
+        <div className="flex gap-2.5 w-full">
           <button
             type="button"
             onClick={async () => {
@@ -372,15 +372,29 @@ export function HomeScreen() {
               }
             }}
             disabled={isBusy || !firebaseReady || !playerName}
-            className="flex-1 rounded-2xl bg-[#2563EB] px-5 py-4 text-base font-black text-[#F8FAFC] transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:bg-[#2563EB]/40"
+            className="group relative flex h-[64px] flex-1 items-center justify-between gap-3 rounded-2xl border border-blue-300/35 border-b-[5px] border-b-[#1E3A8A] bg-gradient-to-b from-[#3B82F6] to-[#2563EB] px-4 text-right text-[#F8FAFC] shadow-[0_6px_16px_rgba(37,99,235,0.32),inset_0_1px_0_rgba(255,255,255,0.35)] transition-all duration-100 hover:brightness-110 active:translate-y-[3px] active:border-b-[2px] active:shadow-[0_2px_8px_rgba(37,99,235,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 disabled:active:translate-y-0 disabled:active:border-b-[5px]"
           >
-            العب الآن
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/18 shadow-inner ring-1 ring-white/25 transition-transform duration-150 group-hover:scale-105">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5 drop-shadow-sm">
+                  <path d="M3 5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm11 0a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V5ZM3 16a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3Zm9-1a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-4Z" />
+                </svg>
+              </span>
+              <span className="flex flex-col leading-tight min-w-0">
+                <span className="text-base font-black tracking-wide drop-shadow-sm">كود نيمز</span>
+                <span className="text-[11px] font-bold text-blue-100/90">تلميحات وتخمين بين الفرق</span>
+              </span>
+            </div>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5 shrink-0 text-white/80 transition-transform duration-150 group-hover:-translate-x-1">
+              <path fillRule="evenodd" d="M11.78 5.22a.75.75 0 0 1 0 1.06L8.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z" clipRule="evenodd" />
+            </svg>
           </button>
           <button
             type="button"
             onClick={() => setIsCodenamesRulesOpen(true)}
-            className="w-14 rounded-2xl border border-blue-500/30 bg-[#1E3A8A]/20 flex items-center justify-center text-[#93C5FD] hover:bg-[#1E3A8A]/45 hover:border-blue-500 transition text-xl font-black cursor-pointer shadow-lg shadow-blue-950/20"
+            className="flex h-[64px] w-[58px] shrink-0 items-center justify-center rounded-2xl border border-blue-400/35 border-b-[5px] border-b-[#172554] bg-gradient-to-b from-[#1E3A8A] to-[#172554]/90 text-xl font-black text-[#BFDBFE] shadow-[0_6px_14px_rgba(15,23,42,0.4),inset_0_1px_0_rgba(191,219,254,0.22)] transition-all duration-100 hover:brightness-125 active:translate-y-[3px] active:border-b-[2px] cursor-pointer"
             title="كيفية اللعب وقوانين كود نيمز"
+            aria-label="كيفية اللعب وقوانين كود نيمز"
           >
             ؟
           </button>
@@ -537,7 +551,10 @@ export function HomeScreen() {
         <CreateClashRoomButton />
 
         <div
-          className="relative h-14 overflow-hidden rounded-2xl border border-white/15 bg-[#1E293B] transition-all duration-300"
+          className={`relative h-[60px] rounded-2xl transition-all duration-300 ${isJoinExpanded
+            ? "overflow-hidden border border-white/15 bg-[#1E293B]"
+            : "overflow-visible"
+            }`}
         >
           <button
             type="button"
@@ -546,12 +563,17 @@ export function HomeScreen() {
               setIsJoinExpanded(true);
             }}
             disabled={isBusy || !firebaseReady || !playerName || isJoinExpanded}
-            className={`absolute inset-0 flex items-center justify-center px-5 text-base font-black text-[#F8FAFC] transition-all duration-300 ${isJoinExpanded
+            className={`absolute inset-0 flex items-center justify-center gap-2.5 rounded-2xl border border-slate-500/40 border-b-[5px] border-b-[#020617] bg-gradient-to-b from-[#334155] to-[#1E293B] px-5 text-base font-black text-[#F8FAFC] shadow-[0_6px_14px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.2)] transition-all duration-150 ${isJoinExpanded
               ? "pointer-events-none translate-y-5 opacity-0"
-              : "translate-y-0 opacity-100 hover:border-[#2563EB] hover:bg-[#1E40AF]/25"
-              } disabled:cursor-not-allowed disabled:text-[#F8FAFC]/40`}
+              : "translate-y-0 opacity-100 hover:brightness-110 active:translate-y-[3px] active:border-b-[2px] active:shadow-[0_2px_6px_rgba(2,6,23,0.4)]"
+              } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 disabled:active:translate-y-0 disabled:active:border-b-[5px]`}
           >
-            الانضمام الى لعبة
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-slate-200">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" x2="3" y1="12" y2="12" />
+            </svg>
+            <span>الانضمام إلى لعبة</span>
           </button>
 
           <div
