@@ -932,10 +932,17 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
           return;
         }
 
+        let rejectedBecauseGameStarted = false;
+
         await runTransaction(ref(database, getRoomPath(roomId)), (currentValue) => {
           const currentRoom = normalizeRoom(currentValue);
 
           if (!currentRoom) {
+            return currentValue;
+          }
+
+          if (currentRoom.gameState !== "Lobby") {
+            rejectedBecauseGameStarted = true;
             return currentValue;
           }
 
@@ -970,6 +977,10 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
             }),
           };
         });
+
+        if (rejectedBecauseGameStarted) {
+          throw new Error("لا يمكن الانضمام للفرق أثناء الجولة، انتظر انتهاء المباراة والعودة إلى تجهيز الفرق.");
+        }
       }, "تعذر الانضمام إلى الفريق."),
     [playerId, roomId, runAction],
   );
@@ -1529,19 +1540,15 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
             return currentValue;
           }
 
-          const { board, currentTurn, recentWords } = createBoardState(currentRoom.settings, currentRoom.recentWords);
-
+          // العودة إلى صفحة تجهيز الفرق بعد انتهاء المباراة حتى ينضم من كان يشاهد فقط
           return {
             ...currentRoom,
-            board,
-            recentWords,
             clues: [],
             eliminatedTeams: [],
-            currentTurn,
             turnPhase: "Clue",
             ...getPausedStartState(currentRoom.settings.roundTimerSeconds),
             winner: null,
-            gameState: "Playing",
+            gameState: "Lobby",
           };
         });
       }, "تعذر تصفير الجولة."),

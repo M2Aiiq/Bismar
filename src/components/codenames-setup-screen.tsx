@@ -187,19 +187,12 @@ export function CodenamesSetupScreen() {
           type="button"
           onClick={() => setIsSettingsOpen((current) => !current)}
           aria-expanded={isSettingsOpen}
-          className={`flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-black transition active:scale-95 ${isSettingsOpen
+          className={`rounded-2xl border px-5 py-2.5 text-sm font-black transition active:scale-95 ${isSettingsOpen
             ? "border-[#2563EB]/70 bg-[#2563EB]/25 text-[#DBEAFE]"
             : "border-white/15 bg-[#1E293B] text-[#F8FAFC] hover:bg-[#243247]"
             }`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.34 4.06c.2-.86.94-1.5 1.86-1.5s1.66.64 1.86 1.5l.18.78c.47.17.91.41 1.3.7l.76-.27c.8-.28 1.68.08 2.06.82.38.74.19 1.64-.46 2.16l-.6.49c.03.25.04.5.04.76s-.01.51-.04.76l.6.49c.65.52.84 1.42.46 2.16-.38.74-1.26 1.1-2.06.82l-.76-.27c-.39.29-.83.53-1.3.7l-.18.78c-.2.86-.94 1.5-1.86 1.5s-1.66-.64-1.86-1.5l-.18-.78a5.5 5.5 0 0 1-1.3-.7l-.76.27c-.8.28-1.68-.08-2.06-.82-.38-.74-.19-1.64.46-2.16l.6-.49A6.6 6.6 0 0 1 6 12c0-.26.01-.51.04-.76l-.6-.49c-.65-.52-.84-1.42-.46-2.16.38-.74 1.26-1.1 2.06-.82l.76.27c.39-.29.83-.53 1.3-.7l.18-.78Z" />
-            <circle cx="12" cy="12" r="2.5" />
-          </svg>
           الإعدادات
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={`h-4 w-4 transition-transform ${isSettingsOpen ? "rotate-180" : ""}`} aria-hidden="true">
-            <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
-          </svg>
         </button>
       </header>
 

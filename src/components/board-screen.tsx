@@ -22,6 +22,7 @@ interface TeamPanelProps {
   isCurrentTurn: boolean;
   isEliminated: boolean;
   isBusy: boolean;
+  canJoinTeams: boolean;
   onJoinAsOperative: (team: ActiveTeam) => void;
   onJoinAsSpymaster: (team: ActiveTeam) => void;
   onKickPlayer: (playerId: string) => void;
@@ -225,6 +226,7 @@ function TeamPanel({
   isCurrentTurn,
   isEliminated,
   isBusy,
+  canJoinTeams,
   onJoinAsOperative,
   onJoinAsSpymaster,
   onKickPlayer,
@@ -238,8 +240,8 @@ function TeamPanel({
   });
   const spymaster = orderedPlayers.find((currentPlayer) => currentPlayer.role === "Spymaster") ?? null;
   const operatives = orderedPlayers.filter((currentPlayer) => currentPlayer.role === "Operative");
-  const canShowJoinAsOperative = currentPlayer.role !== "Operative" || currentPlayer.team !== team;
-  const canShowJoinAsSpymaster = currentPlayer.role !== "Spymaster" || currentPlayer.team !== team;
+  const canShowJoinAsOperative = canJoinTeams && (currentPlayer.role !== "Operative" || currentPlayer.team !== team);
+  const canShowJoinAsSpymaster = canJoinTeams && (currentPlayer.role !== "Spymaster" || currentPlayer.team !== team);
   const canKickPlayer = (playerToKick: Player) => currentPlayer.isHost && !playerToKick.isHost && playerToKick.id !== currentPlayer.id;
   const isPlayerOnline = (targetPlayer: Player) => presence[targetPlayer.id] === true;
 
@@ -339,6 +341,7 @@ export function BoardScreen() {
     isBusy,
     joinTeamAs,
     kickPlayer,
+    leaveRoom,
     sendClue,
     togglePauseGame,
     expireTurnTimer,
@@ -686,6 +689,8 @@ export function BoardScreen() {
   }
 
   const showTruth = player.role === "Spymaster" || room.gameState === "GameOver";
+  // من ينضم للغرفة بعد بدء الجولة يبقى في وضع المشاهدة فقط حتى انتهاء المباراة
+  const isSpectator = room.gameState === "Playing" && player.team === "Unassigned" && !player.isHost;
   const canReveal =
     room.gameState === "Playing" &&
     !room.isPaused &&
@@ -775,6 +780,13 @@ export function BoardScreen() {
       className={`flex h-full w-full max-h-screen flex-col overflow-hidden text-[#F8FAFC] ${boardScreenBackgroundClass(currentTeam)}`}
       dir="rtl"
     >
+      {isSpectator ? (
+        <div className="pointer-events-none fixed inset-x-0 top-2 z-40 flex justify-center px-3">
+          <div className="rounded-full border border-[#FBBF24]/40 bg-[#0F172A]/92 px-4 py-1.5 text-center text-[11px] font-bold text-[#FDE68A] shadow-lg backdrop-blur">
+            أنت في وضع المشاهدة فقط — انضممت بعد بدء الجولة، ويمكنك الانضمام للفرق عند انتهاء المباراة.
+          </div>
+        </div>
+      ) : null}
       <div className={`grid min-h-0 grid-cols-2 gap-0 ${teamGridHeightClass} ${usesMultiRowTeamGrid ? "grid-rows-2" : ""}`}>
         {teamSlots.map((team, index) =>
           team ? (
@@ -788,6 +800,7 @@ export function BoardScreen() {
               isCurrentTurn={team === currentTeam}
               isEliminated={displayedEliminatedTeams.includes(team)}
               isBusy={isBusy}
+              canJoinTeams={!isSpectator}
               onJoinAsOperative={(nextTeam) => joinTeamAs(nextTeam, "Operative")}
               onJoinAsSpymaster={(nextTeam) => joinTeamAs(nextTeam, "Spymaster")}
               onKickPlayer={(targetPlayerId) => kickPlayer(targetPlayerId)}
@@ -964,7 +977,7 @@ export function BoardScreen() {
               showTruth={showTruth}
               canReveal={canReveal && !isBusy}
               onReveal={(cardId: number) => revealCard(cardId)}
-              onBlockedReveal={handleBlockedCardReveal}
+              onBlockedReveal={isSpectator ? undefined : handleBlockedCardReveal}
               voteCountsByCard={voteCountsByCard}
               voteIndicatorTeam={currentTeam}
               pendingRevealCardId={room.pendingRevealCardId}
@@ -977,13 +990,24 @@ export function BoardScreen() {
           </div>
 
           <div className="mt-2 flex w-full shrink-0 items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="h-7 rounded-full border border-white/25 bg-black/10 px-4 text-xs font-bold text-slate-200 transition active:scale-95"
-            >
-              إعدادات
-            </button>
+            {isSpectator ? (
+              <button
+                type="button"
+                onClick={() => void leaveRoom()}
+                disabled={isBusy}
+                className="h-7 rounded-full border border-[#DC2626]/50 bg-black/10 px-4 text-xs font-bold text-[#FCA5A5] transition active:scale-95 disabled:opacity-50"
+              >
+                مغادرة الغرفة
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="h-7 rounded-full border border-white/25 bg-black/10 px-4 text-xs font-bold text-slate-200 transition active:scale-95"
+              >
+                إعدادات
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsLargeFont((currentValue) => !currentValue)}
@@ -995,7 +1019,7 @@ export function BoardScreen() {
             >
               خط
             </button>
-            {room.gameState === "Playing" ? (
+            {room.gameState === "Playing" && !isSpectator ? (
               <button
                 type="button"
                 onClick={handlePauseToggle}
@@ -1025,7 +1049,7 @@ export function BoardScreen() {
                 disabled={isBusy}
                 className="animate-pulse rounded-full border border-[#60A5FA]/70 bg-[#2563EB]/18 px-4 py-2 text-sm font-black text-[#DBEAFE] shadow-[0_0_18px_rgba(37,99,235,0.35)] transition active:scale-95 disabled:opacity-50"
               >
-                لعبة جديدة
+                تجهيز الفرق
               </button>
             </div>
           ) : null}
