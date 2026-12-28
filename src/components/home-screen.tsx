@@ -233,7 +233,7 @@ export function HomeScreen() {
       </div>
 
       <div className="relative z-10 w-full">
-        <h1 className="bismar-brand text-5xl font-black tracking-[0.08em] md:text-6xl">Bismar</h1>
+        <h1 className="bismar-brand text-5xl font-black md:text-6xl">بسمار</h1>
         <p className="mt-3 text-base font-bold tracking-[0.3em] text-[#F8FAFC]/80">لمح . خمن . فوز</p>
       </div>
 

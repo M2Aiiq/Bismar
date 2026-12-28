@@ -7,13 +7,8 @@ import { GameBoard } from "./game-board";
 import { GameOverScreen } from "./game-over-screen";
 import { RoomManagementPanel } from "./room-management-panel";
 import { useGameRoom } from "../context/game-room-context";
-<<<<<<< HEAD
 import { countHiddenCards, sanitizeClueText } from "../lib/game";
-import { getActiveTeams, isActiveTeam, teamLabel, type ActiveTeam } from "../lib/teams";
-=======
-import { countHiddenCards } from "../lib/game";
 import { getActiveTeams, teamLabel, type ActiveTeam } from "../lib/teams";
->>>>>>> f43b7d4 (Harden rooms, restore lobby rules, fix card-loss bugs and clean lint)
 import type { Clue, Player, TurnPhase } from "../types/game";
 
 const CLUE_COUNT_OPTIONS = Array.from({ length: 9 }, (_, index) => String(index + 1));
