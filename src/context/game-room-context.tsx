@@ -18,6 +18,7 @@ import {
   createInitialRoom,
   createPlayer,
   createRoomId,
+  isRoomStale,
   normalizeRoom,
   sanitizeClueText,
   shuffleList,
@@ -245,6 +246,8 @@ interface GameRoomContextValue {
   joinTeamAs: (team: ActiveTeam, role: Role) => Promise<void>;
   joinAsSpectator: () => Promise<void>;
   movePlayer: (targetPlayerId: string, destination: { team: ActiveTeam; role: Role } | "Unassigned") => Promise<void>;
+  transferHost: (targetPlayerId: string) => Promise<void>;
+  closeRoom: () => Promise<void>;
   kickPlayer: (targetPlayerId: string) => Promise<void>;
   updateRoomSettings: (settings: Partial<RoomSettings>) => Promise<void>;
   launchGameWithSettings: (settings: Partial<RoomSettings>) => Promise<void>;
@@ -603,6 +606,31 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
     };
   }, [isReady, playerId, roomId]);
 
+  // ختم آخر نشاط للغرفة كل 45 ثانية ما دام لاعب متصل — يُستخدم لاكتشاف الغرف المهجورة
+  const isInRoomForActivity = Boolean(room && player);
+
+  useEffect(() => {
+    if (!isReady || !isInRoomForActivity || !roomId || !isFirebaseConfigured) {
+      return;
+    }
+
+    const database = getRealtimeDatabase();
+
+    if (!database) {
+      return;
+    }
+
+    const activityRef = ref(database, `${getRoomPath(roomId)}/lastActivityAt`);
+    const touchRoomActivity = () => {
+      void set(activityRef, Date.now()).catch(() => undefined);
+    };
+
+    touchRoomActivity();
+    const activityInterval = window.setInterval(touchRoomActivity, 45_000);
+
+    return () => window.clearInterval(activityInterval);
+  }, [isInRoomForActivity, isReady, roomId]);
+
   const runAction = useCallback(async <T,>(action: () => Promise<T>, fallback: string): Promise<T> => {
     setIsBusy(true);
     setError(null);
@@ -712,6 +740,12 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
           }
 
           const existingPlayer = currentRoom.players.find((currentPlayer) => currentPlayer.id === playerId);
+
+          // غرفة مهجورة (لا لاعب متصل وفيها نشاط قديم): أعد إنشاءها نظيفة لمن ينضم الآن
+          if (!existingPlayer && isRoomStale(currentRoom)) {
+            return createInitialRoom(normalizedRoomCode, createPlayer(playerId, sanitizedName, true));
+          }
+
           const nextPlayer = existingPlayer
             ? { ...existingPlayer, name: sanitizedName }
             : createPlayer(playerId, sanitizedName, false);
@@ -796,19 +830,30 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
               return null;
             }
 
+            const presence = Object.fromEntries(
+              Object.entries(currentRoom.presence ?? {}).filter(([currentPresencePlayerId]) => currentPresencePlayerId !== playerId),
+            );
+
+            // لا يوجد لاعب متصل متبقٍ: احذف الغرفة المهجورة بدل تركها في قاعدة البيانات
+            if (!remainingPlayers.some((currentPlayer) => presence[currentPlayer.id] === true)) {
+              return null;
+            }
+
+            let nextPlayers = remainingPlayers;
+
+            // المضيف غادر: انقل صلاحية المضيف لأول لاعب متصل متبقٍ
             if (leavingPlayer.isHost && !remainingPlayers.some((currentPlayer) => currentPlayer.isHost)) {
-              remainingPlayers[0] = {
-                ...remainingPlayers[0],
-                isHost: true,
-              };
+              const nextHostPlayer =
+                remainingPlayers.find((currentPlayer) => presence[currentPlayer.id] === true) ?? remainingPlayers[0];
+              nextPlayers = remainingPlayers.map((currentPlayer) =>
+                currentPlayer.id === nextHostPlayer.id ? { ...currentPlayer, isHost: true } : currentPlayer,
+              );
             }
 
             return {
               ...currentRoom,
-              presence: Object.fromEntries(
-                Object.entries(currentRoom.presence ?? {}).filter(([currentPresencePlayerId]) => currentPresencePlayerId !== playerId),
-              ),
-              players: remainingPlayers,
+              presence,
+              players: nextPlayers,
             };
           });
 
@@ -1119,6 +1164,122 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
         }
       }, "تعذر نقل اللاعب."),
     [playerId, roomId, runAction],
+  );
+
+  const transferHost = useCallback(
+    async (targetPlayerId: string) =>
+      runAction(async () => {
+        if (!roomId) {
+          return;
+        }
+
+        const database = getRealtimeDatabase();
+
+        if (!database) {
+          return;
+        }
+
+        let rejectionMessage: string | null = null;
+
+        await runTransaction(ref(database, getRoomPath(roomId)), (currentValue) => {
+          const currentRoom = normalizeRoom(currentValue);
+
+          if (!currentRoom) {
+            return currentValue;
+          }
+
+          const actor = currentRoom.players.find((entry) => entry.id === playerId);
+
+          if (!actor?.isHost) {
+            rejectionMessage = "فقط المضيف يمكنه نقل صلاحية المضيف.";
+            return currentValue;
+          }
+
+          const targetPlayer = currentRoom.players.find((entry) => entry.id === targetPlayerId);
+
+          if (!targetPlayer || targetPlayer.id === actor.id) {
+            return currentValue;
+          }
+
+          return {
+            ...currentRoom,
+            players: currentRoom.players.map((entry) => {
+              if (entry.id === targetPlayer.id) {
+                return { ...entry, isHost: true };
+              }
+              if (entry.id === actor.id) {
+                return { ...entry, isHost: false };
+              }
+              return entry;
+            }),
+          };
+        });
+
+        if (rejectionMessage) {
+          throw new Error(rejectionMessage);
+        }
+      }, "تعذر نقل صلاحية المضيف."),
+    [playerId, roomId, runAction],
+  );
+
+  const closeRoom = useCallback(
+    async () =>
+      runAction(async () => {
+        if (!roomId) {
+          return;
+        }
+
+        const database = getRealtimeDatabase();
+
+        if (!database) {
+          return;
+        }
+
+        const closingRoomId = roomId;
+        let rejectionMessage: string | null = null;
+
+        wasInRoomRef.current = false;
+        setLeftRoomCode(closingRoomId);
+        isLeavingRef.current = true;
+
+        try {
+          await runTransaction(ref(database, getRoomPath(closingRoomId)), (currentValue) => {
+            const currentRoom = normalizeRoom(currentValue);
+
+            if (!currentRoom) {
+              return null;
+            }
+
+            const actor = currentRoom.players.find((entry) => entry.id === playerId);
+
+            if (!actor?.isHost) {
+              rejectionMessage = "فقط المضيف يمكنه إغلاق الغرفة.";
+              return currentValue;
+            }
+
+            return null;
+          });
+
+          if (rejectionMessage) {
+            throw new Error(rejectionMessage);
+          }
+
+          setRoom(null);
+          setRoomId("");
+          saveSessionRoom(null, playerId, playerName);
+
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has("room")) {
+              url.searchParams.delete("room");
+              window.history.replaceState({}, "", url.pathname + url.search);
+            }
+          }
+        } finally {
+          isLeavingRef.current = false;
+        }
+      }, "تعذر إغلاق الغرفة."),
+    [playerId, playerName, roomId, runAction],
   );
 
   const kickPlayer = useCallback(
@@ -1812,6 +1973,8 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
       joinTeamAs,
       joinAsSpectator,
       movePlayer,
+      transferHost,
+      closeRoom,
       kickPlayer,
       launchGameWithSettings,
       updateRoomSettings,
@@ -1842,6 +2005,8 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
       joinTeamAs,
       joinAsSpectator,
       movePlayer,
+      transferHost,
+      closeRoom,
       kickPlayer,
       launchGameWithSettings,
       leaveRoom,

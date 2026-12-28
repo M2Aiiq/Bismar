@@ -59,6 +59,7 @@ export interface Room {
   turnPhase: TurnPhase;
   turnEndsAt: number | null;
   winner: Winner;
+  lastActivityAt?: number | null;
 }
 
 // Blitz Mode

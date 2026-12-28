@@ -180,6 +180,26 @@ export function createInitialRoom(roomId: string, host: Player): Room {
   };
 }
 
+/**
+ * غرفة مهجورة: لا يوجد فيها لاعب متصل، ومرّ على آخر نشاط فيها أكثر من ساعتين
+ * (أو لا تحمل ختم نشاط أصلاً لأنها أُنشئت بنسخة أقدم).
+ */
+export const ROOM_STALE_AFTER_MS = 2 * 60 * 60 * 1000;
+
+export function isRoomStale(room: Room): boolean {
+  const hasOnlinePlayer = Object.values(room.presence ?? {}).some((isOnline) => isOnline === true);
+
+  if (hasOnlinePlayer) {
+    return false;
+  }
+
+  if (typeof room.lastActivityAt !== "number") {
+    return true;
+  }
+
+  return Date.now() - room.lastActivityAt > ROOM_STALE_AFTER_MS;
+}
+
 function sanitizePresence(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {} as Record<string, boolean>;

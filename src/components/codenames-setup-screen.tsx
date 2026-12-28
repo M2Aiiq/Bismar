@@ -22,16 +22,20 @@ function TeamMemberRow({
   entry,
   isSelf,
   canKick,
+  canMakeHost,
   isOnline,
   onKick,
+  onMakeHost,
   disabled,
   moveControl,
 }: {
   entry: Player;
   isSelf: boolean;
   canKick: boolean;
+  canMakeHost?: boolean;
   isOnline: boolean;
   onKick: () => void;
+  onMakeHost?: () => void;
   disabled: boolean;
   moveControl?: ReactNode;
 }) {
@@ -50,6 +54,20 @@ function TeamMemberRow({
         ) : null}
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
+        {canMakeHost && onMakeHost ? (
+          <button
+            type="button"
+            onClick={onMakeHost}
+            disabled={disabled}
+            aria-label={`نقل المضيف إلى ${entry.name}`}
+            title={`نقل المضيف إلى ${entry.name}`}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#FBBF24]/45 text-[#FDE68A] transition hover:bg-[#FBBF24]/15 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current" aria-hidden="true">
+              <path d="M3 8l4.2 3.8L12 5l4.8 6.8L21 8l-1.4 10.5H4.4L3 8z" />
+            </svg>
+          </button>
+        ) : null}
         {moveControl}
         {canKick ? (
           <button
@@ -127,6 +145,8 @@ export function CodenamesSetupScreen() {
     joinTeamAs,
     joinAsSpectator,
     movePlayer,
+    transferHost,
+    closeRoom,
     kickPlayer,
     leaveRoom,
     savePlayerName,
@@ -137,6 +157,7 @@ export function CodenamesSetupScreen() {
   const [draftSettings, setDraftSettings] = useState<CodenamesSettingsDraft | null>(null);
   const [copiedValue, setCopiedValue] = useState<"code" | "link" | null>(null);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const syncedSettingsRef = useRef("");
@@ -309,7 +330,42 @@ export function CodenamesSetupScreen() {
             >
               مغادرة الغرفة
             </button>
+            {isHost ? (
+              <button
+                type="button"
+                onClick={() => setIsCloseConfirmOpen((current) => !current)}
+                disabled={isBusy}
+                className="rounded-2xl bg-[#DC2626]/85 px-4 py-2 text-sm font-black text-[#F8FAFC] transition hover:bg-[#DC2626] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                إغلاق الغرفة
+              </button>
+            ) : null}
           </div>
+          {isCloseConfirmOpen && isHost ? (
+            <div className="mt-2 flex w-full max-w-md flex-col gap-2 rounded-3xl border border-[#DC2626]/40 bg-[#26151E] p-3 text-sm font-bold">
+              <p className="text-[#FECACA]">إغلاق الغرفة يحذفها ويُخرج جميع اللاعبين منها نهائياً.</p>
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCloseConfirmOpen(false);
+                    void closeRoom();
+                  }}
+                  disabled={isBusy}
+                  className="rounded-2xl bg-[#DC2626] px-4 py-2 text-sm font-black text-[#F8FAFC] transition hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  تأكيد الإغلاق
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCloseConfirmOpen(false)}
+                  className="rounded-2xl border border-white/15 px-4 py-2 text-sm font-bold text-[#F8FAFC]/85 transition hover:bg-white/5"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          ) : null}
           {isRenameOpen ? (
             <div className="mt-2 w-full max-w-md rounded-3xl border border-white/10 bg-[#152033] p-3">
               <input
@@ -391,6 +447,8 @@ export function CodenamesSetupScreen() {
                       entry={entry}
                       isSelf={entry.id === playerId}
                       canKick={isHost && entry.id !== playerId}
+                      canMakeHost={isHost && entry.id !== playerId && !entry.isHost}
+                      onMakeHost={() => void transferHost(entry.id)}
                       isOnline={Boolean(room.presence[entry.id])}
                       onKick={() => void kickPlayer(entry.id)}
                       disabled={isBusy}
@@ -435,6 +493,8 @@ export function CodenamesSetupScreen() {
                       entry={entry}
                       isSelf={entry.id === playerId}
                       canKick={isHost && entry.id !== playerId}
+                      canMakeHost={isHost && entry.id !== playerId && !entry.isHost}
+                      onMakeHost={() => void transferHost(entry.id)}
                       isOnline={Boolean(room.presence[entry.id])}
                       onKick={() => void kickPlayer(entry.id)}
                       disabled={isBusy}
@@ -487,6 +547,8 @@ export function CodenamesSetupScreen() {
                 entry={entry}
                 isSelf={entry.id === playerId}
                 canKick={isHost && entry.id !== playerId}
+                canMakeHost={isHost && entry.id !== playerId && !entry.isHost}
+                onMakeHost={() => void transferHost(entry.id)}
                 isOnline={Boolean(room.presence[entry.id])}
                 onKick={() => void kickPlayer(entry.id)}
                 disabled={isBusy}
