@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useGameRoom } from "../context/game-room-context";
 import { getActiveTeams, teamBadgeClass, teamLabel, type ActiveTeam } from "../lib/teams";
@@ -25,6 +25,7 @@ function TeamMemberRow({
   isOnline,
   onKick,
   disabled,
+  moveControl,
 }: {
   entry: Player;
   isSelf: boolean;
@@ -32,6 +33,7 @@ function TeamMemberRow({
   isOnline: boolean;
   onKick: () => void;
   disabled: boolean;
+  moveControl?: ReactNode;
 }) {
   return (
     <li className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0F172A] px-3 py-2">
@@ -47,19 +49,63 @@ function TeamMemberRow({
           </span>
         ) : null}
       </span>
-      {canKick ? (
-        <button
-          type="button"
-          onClick={onKick}
-          disabled={disabled}
-          aria-label={`طرد ${entry.name}`}
-          title={`طرد ${entry.name}`}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DC2626]/45 text-sm font-black leading-none text-[#FCA5A5] transition hover:bg-[#DC2626]/20 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          ×
-        </button>
-      ) : null}
+      <span className="flex shrink-0 items-center gap-1.5">
+        {moveControl}
+        {canKick ? (
+          <button
+            type="button"
+            onClick={onKick}
+            disabled={disabled}
+            aria-label={`طرد ${entry.name}`}
+            title={`طرد ${entry.name}`}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DC2626]/45 text-sm font-black leading-none text-[#FCA5A5] transition hover:bg-[#DC2626]/20 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            ×
+          </button>
+        ) : null}
+      </span>
     </li>
+  );
+}
+
+function HostMoveSelect({
+  entry,
+  activeTeams,
+  isBusy,
+  onChange,
+}: {
+  entry: Player;
+  activeTeams: ActiveTeam[];
+  isBusy: boolean;
+  onChange: (destination: { team: ActiveTeam; role: Role } | "Unassigned") => void;
+}) {
+  const value = entry.team === "Unassigned" ? "Unassigned" : `${entry.team}:${entry.role}`;
+
+  return (
+    <select
+      aria-label={`نقل ${entry.name}`}
+      title="نقل اللاعب"
+      value={value}
+      disabled={isBusy}
+      onChange={(event) => {
+        const nextValue = event.target.value;
+        if (nextValue === "Unassigned") {
+          onChange("Unassigned");
+          return;
+        }
+        const [team, role] = nextValue.split(":") as [ActiveTeam, Role];
+        onChange({ team, role });
+      }}
+      className="h-7 shrink-0 rounded-lg border border-white/15 bg-[#0F172A] px-1.5 text-[11px] font-bold text-[#F8FAFC] outline-none transition focus:border-[#2563EB] disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <option value="Unassigned">مشاهد</option>
+      {activeTeams.map((team) => (
+        <optgroup key={team} label={teamLabel(team)}>
+          <option value={`${team}:Spymaster`}>{teamLabel(team)} — قائد</option>
+          <option value={`${team}:Operative`}>{teamLabel(team)} — عضو</option>
+        </optgroup>
+      ))}
+    </select>
   );
 }
 
@@ -79,6 +125,8 @@ export function CodenamesSetupScreen() {
     roomId,
     isBusy,
     joinTeamAs,
+    joinAsSpectator,
+    movePlayer,
     kickPlayer,
     leaveRoom,
     savePlayerName,
@@ -129,6 +177,7 @@ export function CodenamesSetupScreen() {
 
   const activeTeams = getActiveTeams(draftSettings?.teamCount ?? room.settings.teamCount);
   const isHost = player.isHost;
+  const isSelfSpectator = player.team === "Unassigned";
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const inviteLink = origin ? `${origin}/codenames/${roomId}` : "";
 
@@ -345,6 +394,14 @@ export function CodenamesSetupScreen() {
                       isOnline={Boolean(room.presence[entry.id])}
                       onKick={() => void kickPlayer(entry.id)}
                       disabled={isBusy}
+                      moveControl={isHost ? (
+                        <HostMoveSelect
+                          entry={entry}
+                          activeTeams={activeTeams}
+                          isBusy={isBusy}
+                          onChange={(destination) => void movePlayer(entry.id, destination)}
+                        />
+                      ) : undefined}
                     />
                   ))}
                 </ul>
@@ -381,6 +438,14 @@ export function CodenamesSetupScreen() {
                       isOnline={Boolean(room.presence[entry.id])}
                       onKick={() => void kickPlayer(entry.id)}
                       disabled={isBusy}
+                      moveControl={isHost ? (
+                        <HostMoveSelect
+                          entry={entry}
+                          activeTeams={activeTeams}
+                          isBusy={isBusy}
+                          onChange={(destination) => void movePlayer(entry.id, destination)}
+                        />
+                      ) : undefined}
                     />
                   ))}
                 </ul>
@@ -390,12 +455,31 @@ export function CodenamesSetupScreen() {
         })}
       </div>
 
-      {unassignedPlayers.length > 0 ? (
-        <div className="rounded-[2rem] border border-white/10 bg-[#1E293B] p-4 shadow-lg md:p-5">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-black text-[#F8FAFC]">بدون فريق</p>
+      <div className="rounded-[2rem] border border-white/10 bg-[#1E293B] p-4 shadow-lg md:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-black text-[#F8FAFC]">المشاهدون</p>
             <span className="text-[11px] font-bold text-[#F8FAFC]/55">{unassignedPlayers.length} لاعب</span>
           </div>
+          {isSelfSpectator ? (
+            <span className="rounded-full border border-[#22C55E]/40 bg-[#22C55E]/15 px-2.5 py-1 text-[10px] font-bold text-[#86EFAC]">
+              أنت تشاهد
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void joinAsSpectator()}
+              disabled={isBusy}
+              className="rounded-xl border border-white/15 bg-[#0F172A] px-3 py-1.5 text-xs font-black text-[#F8FAFC] transition hover:bg-white/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              الدخول كمشاهد
+            </button>
+          )}
+        </div>
+        <p className="mt-1 text-[11px] font-bold leading-5 text-[#F8FAFC]/45">
+          من ليس في فريق يبقى في وضع المشاهدة فقط، ويمكنه الانضمام لأي فريق قبل بدء اللعبة.
+        </p>
+        {unassignedPlayers.length > 0 ? (
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
             {unassignedPlayers.map((entry) => (
               <TeamMemberRow
@@ -406,11 +490,21 @@ export function CodenamesSetupScreen() {
                 isOnline={Boolean(room.presence[entry.id])}
                 onKick={() => void kickPlayer(entry.id)}
                 disabled={isBusy}
+                moveControl={isHost ? (
+                  <HostMoveSelect
+                    entry={entry}
+                    activeTeams={activeTeams}
+                    isBusy={isBusy}
+                    onChange={(destination) => void movePlayer(entry.id, destination)}
+                  />
+                ) : undefined}
               />
             ))}
           </ul>
-        </div>
-      ) : null}
+        ) : (
+          <p className="mt-3 text-xs font-bold text-[#F8FAFC]/40">لا يوجد مشاهدون حالياً.</p>
+        )}
+      </div>
 
       <div className="rounded-[2rem] border border-white/10 bg-[#1E293B] p-5 shadow-2xl">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

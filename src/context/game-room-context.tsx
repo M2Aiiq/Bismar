@@ -243,6 +243,8 @@ interface GameRoomContextValue {
   chooseTeam: (team: Team) => Promise<void>;
   chooseRole: (role: Role) => Promise<void>;
   joinTeamAs: (team: ActiveTeam, role: Role) => Promise<void>;
+  joinAsSpectator: () => Promise<void>;
+  movePlayer: (targetPlayerId: string, destination: { team: ActiveTeam; role: Role } | "Unassigned") => Promise<void>;
   kickPlayer: (targetPlayerId: string) => Promise<void>;
   updateRoomSettings: (settings: Partial<RoomSettings>) => Promise<void>;
   launchGameWithSettings: (settings: Partial<RoomSettings>) => Promise<void>;
@@ -985,6 +987,140 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
     [playerId, roomId, runAction],
   );
 
+  const joinAsSpectator = useCallback(
+    async () =>
+      runAction(async () => {
+        if (!roomId) {
+          return;
+        }
+
+        const database = getRealtimeDatabase();
+
+        if (!database) {
+          return;
+        }
+
+        let rejectedBecauseGameStarted = false;
+
+        await runTransaction(ref(database, getRoomPath(roomId)), (currentValue) => {
+          const currentRoom = normalizeRoom(currentValue);
+
+          if (!currentRoom) {
+            return currentValue;
+          }
+
+          if (currentRoom.gameState !== "Lobby") {
+            rejectedBecauseGameStarted = true;
+            return currentValue;
+          }
+
+          const currentPlayer = currentRoom.players.find((entry) => entry.id === playerId);
+
+          if (!currentPlayer) {
+            return currentValue;
+          }
+
+          return {
+            ...currentRoom,
+            players: upsertPlayer(currentRoom.players, {
+              ...currentPlayer,
+              team: "Unassigned",
+              role: "Operative",
+            }),
+          };
+        });
+
+        if (rejectedBecauseGameStarted) {
+          throw new Error("لا يمكن تغيير الفريق أثناء الجولة، انتظر انتهاء المباراة والعودة إلى تجهيز الفرق.");
+        }
+      }, "تعذر التحويل إلى وضع المشاهدة."),
+    [playerId, roomId, runAction],
+  );
+
+  const movePlayer = useCallback(
+    async (targetPlayerId: string, destination: { team: ActiveTeam; role: Role } | "Unassigned") =>
+      runAction(async () => {
+        if (!roomId) {
+          return;
+        }
+
+        const database = getRealtimeDatabase();
+
+        if (!database) {
+          return;
+        }
+
+        let rejectionMessage: string | null = null;
+
+        await runTransaction(ref(database, getRoomPath(roomId)), (currentValue) => {
+          const currentRoom = normalizeRoom(currentValue);
+
+          if (!currentRoom) {
+            return currentValue;
+          }
+
+          if (currentRoom.gameState !== "Lobby") {
+            rejectionMessage = "نقل اللاعبين متاح فقط في صفحة تجهيز الفرق.";
+            return currentValue;
+          }
+
+          const actor = currentRoom.players.find((entry) => entry.id === playerId);
+
+          if (!actor?.isHost) {
+            rejectionMessage = "فقط المضيف يمكنه نقل اللاعبين.";
+            return currentValue;
+          }
+
+          const targetPlayer = currentRoom.players.find((entry) => entry.id === targetPlayerId);
+
+          if (!targetPlayer) {
+            return currentValue;
+          }
+
+          if (destination === "Unassigned") {
+            return {
+              ...currentRoom,
+              players: upsertPlayer(currentRoom.players, {
+                ...targetPlayer,
+                team: "Unassigned",
+                role: "Operative",
+              }),
+            };
+          }
+
+          const activeTeams = getActiveTeams(currentRoom.settings.teamCount);
+
+          if (!activeTeams.includes(destination.team)) {
+            return currentValue;
+          }
+
+          let players = currentRoom.players;
+
+          if (destination.role === "Spymaster") {
+            players = players.map((entry) =>
+              entry.id !== targetPlayer.id && entry.team === destination.team && entry.role === "Spymaster"
+                ? { ...entry, role: "Operative" }
+                : entry,
+            );
+          }
+
+          return {
+            ...currentRoom,
+            players: upsertPlayer(players, {
+              ...targetPlayer,
+              team: destination.team,
+              role: destination.role,
+            }),
+          };
+        });
+
+        if (rejectionMessage) {
+          throw new Error(rejectionMessage);
+        }
+      }, "تعذر نقل اللاعب."),
+    [playerId, roomId, runAction],
+  );
+
   const kickPlayer = useCallback(
     async (targetPlayerId: string) =>
       runAction(async () => {
@@ -1674,6 +1810,8 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
       chooseTeam,
       chooseRole,
       joinTeamAs,
+      joinAsSpectator,
+      movePlayer,
       kickPlayer,
       launchGameWithSettings,
       updateRoomSettings,
@@ -1702,6 +1840,8 @@ export function GameRoomProvider({ children, initialRoomId }: { children: ReactN
       isReady,
       joinRoom,
       joinTeamAs,
+      joinAsSpectator,
+      movePlayer,
       kickPlayer,
       launchGameWithSettings,
       leaveRoom,
