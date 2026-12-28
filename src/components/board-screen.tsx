@@ -485,13 +485,6 @@ export function BoardScreen() {
   }, [isSettingsOpen]);
 
   useEffect(() => {
-    if (room?.gameState === "Lobby" && player?.isHost) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- فتح نافذة إعدادات الغرفة تلقائياً للمضيف عند الدخول للوبي
-      setIsSettingsOpen(true);
-    }
-  }, [player?.isHost, room?.gameState]);
-
-  useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- إعادة تشغيل حركة ظهور شريط التلميح عند تغيّر الدور
     setIsClueBarVisible(false);
 
@@ -1045,7 +1038,7 @@ export function BoardScreen() {
             <div className="max-h-full w-full max-w-6xl overflow-y-auto overscroll-contain touch-pan-y">
               <RoomManagementPanel
                 mode="modal"
-                onClose={room.gameState === "Lobby" ? undefined : () => setIsSettingsOpen(false)}
+                onClose={() => setIsSettingsOpen(false)}
               />
             </div>
           </div>

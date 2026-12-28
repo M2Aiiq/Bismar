@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 import { BoardScreen } from "./board-screen";
 import { HomeScreen } from "./home-screen";
@@ -8,7 +9,16 @@ import { useGameRoom } from "../context/game-room-context";
 
 export function GameShell() {
   const { room, player, isReady, error, clearError } = useGameRoom();
+  const router = useRouter();
   const isGameScreen = !!room && !!player;
+  const isLobby = room?.gameState === "Lobby";
+
+  // غرف كود نيمز في حالة الانتظار لها صفحة تجهيز فرق مستقلة (/codenames/[roomId]/setup)
+  useEffect(() => {
+    if (room?.gameState === "Lobby") {
+      router.replace(`/codenames/${room.roomId}/setup`);
+    }
+  }, [room?.gameState, room?.roomId, router]);
 
   return (
     <main
@@ -45,9 +55,12 @@ export function GameShell() {
             <HomeScreen />
           </Suspense>
         ) : null}
-        {room?.gameState === "Lobby" && player ? <BoardScreen /> : null}
-        {room?.gameState === "Playing" && player ? <BoardScreen /> : null}
-        {room?.gameState === "GameOver" && player ? <BoardScreen /> : null}
+        {isGameScreen && isLobby ? (
+          <div className="flex h-full w-full items-center justify-center p-6 text-sm font-bold text-[#F8FAFC]/80">
+            جارٍ فتح صفحة تجهيز الفرق...
+          </div>
+        ) : null}
+        {isGameScreen && !isLobby ? <BoardScreen /> : null}
       </div>
     </main>
   );

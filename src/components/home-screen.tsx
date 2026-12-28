@@ -198,7 +198,7 @@ export function HomeScreen() {
         // التحقق من وجود غرفة كود نيمز بهذا الرمز
         const codenamesSnapshot = await get(ref(database, `rooms/${roomCode}`));
         if (codenamesSnapshot.exists()) {
-          router.push(`/codenames/${roomCode}`);
+          router.push(`/codenames/${roomCode}/setup`);
           setIsJoinExpanded(false);
           return;
         }
@@ -397,7 +397,7 @@ export function HomeScreen() {
             onClick={async () => {
               const nextRoomId = await createRoom(playerName);
               if (nextRoomId) {
-                router.push(`/codenames/${nextRoomId}`);
+                router.push(`/codenames/${nextRoomId}/setup`);
               }
             }}
             disabled={isBusy || !firebaseReady || !playerName}
